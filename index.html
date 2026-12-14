@@ -7,9 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f7f8f4">
   <title>GitHub Issues</title>
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=5">
   <script src="./config.js?v=5" defer></script>
-  <script src="./app.js?v=6" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -58,10 +58,7 @@
           <textarea id="issue-body" class="control" rows="7" maxlength="65536" placeholder="支持 Markdown"></textarea>
         </div>
         <p id="compose-help" class="field-hint" hidden></p>
-        <div class="compose-actions">
-          <button id="submit-issue" class="button button-primary" type="submit" aria-describedby="compose-help" disabled>提交 Issue</button>
-          <button id="github-submit" class="button button-link" type="button" disabled hidden>到 GitHub 提交<span aria-hidden="true"> ↗</span></button>
-        </div>
+        <button id="submit-issue" class="button button-primary" type="submit" aria-describedby="compose-help" disabled>提交 Issue</button>
         <p id="submit-status" class="feedback" role="status"></p>
       </form>
     </section>

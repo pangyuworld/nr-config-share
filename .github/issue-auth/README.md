@@ -33,6 +33,6 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 
 在 HTTP 网关添加 `/issue-auth` 路由指向函数。此路由让应用处理鉴权和 CORS。浏览器仅从 `https://pangyuworld.github.io` 调用该 API，Issue 写入由应用校验 GitHub 会话。不要修改其他业务路由。默认域名用于联调，正式使用建议绑定自定义 HTTPS 域名。[HTTP 网关路由](https://docs.cloudbase.net/service/access-cloud-function) · [默认域名限制](https://docs.cloudbase.net/service/alias)
 
-用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。配置 `authPreviewApi` 后，[Pages 首页](https://pangyuworld.github.io/nr-config-share/) 会显示「站内提交测试中」。点击「提交 Issue」或「GitHub 登录」时才调用测试服务。登录后在同一标签页返回。使用 `?auth-preview=0` 打开页面可以直接测试 GitHub 跳转入口。
+用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。配置 `authPreviewApi` 后，[Pages 首页](https://pangyuworld.github.io/nr-config-share/) 会显示「站内提交测试中」。点击「提交 Issue」或「GitHub 登录」时才调用测试服务。登录后在同一标签页返回。
 
 正式启用 Pages 登录时，将 `config.js` 的 `authApi` 设置为带 `/issue-auth` 的正式 HTTPS 地址，将该地址的来源添加到 `index.html` 的 `connect-src`，再部署 Pages。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)

@@ -88,7 +88,7 @@ a:hover { color: var(--green); }
 h1, h2 { margin: 0; line-height: 1.2; letter-spacing: -0.025em; }
 h1 { font-size: clamp(1.85rem, 4vw, 2.25rem); }
 h2 { font-size: 1.35rem; }
-.filters, .compose-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 
 .button, .control {
   color: var(--ink);
@@ -116,9 +116,6 @@ h2 { font-size: 1.35rem; }
 .button-primary { background: var(--green); color: #fff; border-color: var(--green); }
 .button-primary:hover:not(:disabled) { background: var(--green-dark); border-color: var(--green-dark); }
 .button-primary:disabled { background: #e6ebe6; border-color: #e1e7e1; }
-.button-link { border-color: transparent; }
-.button-link:disabled { background: transparent; }
-
 .control { padding: 8px 11px; border-color: #829286; }
 .control::placeholder { color: var(--muted); }
 select.control { cursor: pointer; padding-right: 8px; font-size: 0.875rem; }
