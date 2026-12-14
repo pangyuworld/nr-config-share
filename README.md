@@ -2,7 +2,7 @@
 
 ## OptiScalerNR 风格码社区
 
-这里用于分享政宗SAMA 的 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。在社区可以按状态或标签筛选，展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开社区](https://pangyuworld.github.io/nr-config-share/)
+这里用于分享政宗SAMA 的 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。社区只展示开放帖子，可以按标签筛选并展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开社区](https://pangyuworld.github.io/nr-config-share/)
 
 ### 发布与标签
 
@@ -40,9 +40,13 @@ window.ISSUES_CONFIG = {
 
 ### 让访客免令牌查看 Issue
 
-公开仓库的 **Sync public issues** 工作流在 Issue 变更后更新 `issue-data` 分支的 `issues.json`。访客默认读取这个公开列表，页面会显示列表更新时间。同步内容包含标题和正文等公开字段，更新记录会留在 `issue-data` 的提交历史中。GitHub 的文件缓存可能让页面延迟几分钟显示更新。
+公开仓库的 **Sync public issues** 工作流在 Issue 变更后更新 `issue-data` 分支的 `issues.json`，只收录开放 Issue。访客默认读取这个公开列表，页面会显示列表更新时间。同步内容包含标题和正文等公开字段，更新记录会留在 `issue-data` 的提交历史中。
 
 工作流默认使用仓库自带的 `GITHUB_TOKEN` 读取 Issue。若要使用你自己的只读令牌，使用仓库的 [Actions Secrets 设置](https://github.com/pangyuworld/nr-config-share/settings/secrets/actions)，新增名为 `ISSUES_READ_TOKEN` 的 **repository secret**，值为你的令牌。然后到 **Actions → Sync public issues → Run workflow** 选择 `main` 并执行一次。同步任务使用令牌调用 GitHub，生成的文件只包含公开 Issue 数据。页面在初次同步前会使用匿名 API，GitHub 对匿名请求的主限额是每个来源 IP 每小时 60 次。[GitHub API 限流](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users)
+
+### 管理帖子
+
+管理员可在仓库的 Issues 列表关闭不符合规则的帖子。同步完成后，社区列表会移除该帖子。重新打开 Issue 可恢复展示。可以在社区点「刷新」获取最新列表，GitHub 的文件缓存可能让更新延迟几分钟。已关闭的 Issue 和发布过的历史快照在 GitHub 上仍可访问。[管理仓库 Issues](https://github.com/pangyuworld/nr-config-share/issues)
 
 ### 让访客用 GitHub 登录后站内提交
 

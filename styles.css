@@ -358,7 +358,6 @@ select.control { padding-right: 8px; font-size: 0.85rem; }
 
 .issue-state { white-space: nowrap; }
 .is-open { background: #e6f4ed; color: #21654d; }
-.is-closed { background: #ede7f4; color: #614576; }
 .issue-label { max-width: 100%; background: #f0edf3; color: #5b5066; overflow-wrap: anywhere; }
 .issue-label[data-tag-kind="style"] { background: #eee5fc; color: #5d3695; }
 .issue-label[data-tag-kind="discussion"] { background: #e0f1f1; color: #195d61; }

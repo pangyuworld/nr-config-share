@@ -1,4 +1,4 @@
-"""Export the public issue fields used by the Pages frontend."""
+"""Export the fields of open public issues used by the Pages frontend."""
 
 from datetime import datetime, timezone
 import json
@@ -39,10 +39,10 @@ def get_json(path, token):
 def public_issues(repository_path, token):
     page = 1
     while True:
-        query = urlencode({"state": "all", "sort": "created", "direction": "desc", "per_page": 100, "page": page})
+        query = urlencode({"state": "open", "sort": "created", "direction": "desc", "per_page": 100, "page": page})
         entries, pagination = get_json(f"{repository_path}/issues?{query}", token)
         for issue in entries:
-            if "pull_request" in issue:
+            if issue.get("state") != "open" or "pull_request" in issue:
                 continue
             user = issue.get("user")
             yield {
@@ -75,7 +75,7 @@ def main(output_path):
         "issues": issues,
     }
     Path(output_path).write_text(json.dumps(snapshot, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Collected {len(issues)} public issues.")
+    print(f"Collected {len(issues)} open public issues.")
 
 
 if __name__ == "__main__":

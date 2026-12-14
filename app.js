@@ -1,7 +1,7 @@
 "use strict";
 
 const elements = Object.fromEntries([
-  "repo-name", "repo-link", "state-filter", "reload", "issue-list", "list-status", "load-more",
+  "repo-name", "repo-link", "reload", "issue-list", "list-status", "load-more",
   "compose-form", "issue-title", "issue-body", "submit-issue", "submit-status",
   "github-login", "github-logout", "github-auth-status", "compose-help",
   "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error",
@@ -162,6 +162,15 @@ function matchesTag(issue, key = postTags.tagKey(activeTag)) {
   return !key || readIssueMetadata(issue).keys.has(key);
 }
 
+function currentTagKey(catalog, recent = []) {
+  const key = postTags.tagKey(activeTag);
+  if (key && !presetKeys.has(key) && !catalog.has(key) && !recent.some((issue) => matchesTag(issue, key))) {
+    activeTag = "";
+    return "";
+  }
+  return key;
+}
+
 function selectTag(name) {
   if (postTags.tagKey(name) === postTags.tagKey(activeTag)) return;
   activeTag = name;
@@ -176,7 +185,6 @@ function updateTagFilters() {
   const customTags = new Map(publicSnapshot?.tags ?? discoveredTags);
   collectTags(recentIssues.values(), customTags);
   const customSelected = activeKey && !presetKeys.has(activeKey);
-  if (customSelected && !customTags.has(activeKey)) customTags.set(activeKey, activeTag);
   const extras = [...customTags]
     .filter(([key]) => !presetKeys.has(key))
     .sort(([, a], [, b]) => a.localeCompare(b, "zh-CN"));
@@ -216,8 +224,11 @@ function initializeTagControls() {
   }
 }
 
+function isOpenPost(issue) {
+  return issue?.state === "open" && Number.isSafeInteger(issue.number) && !("pull_request" in issue);
+}
+
 function renderIssue(issue) {
-  const isOpen = issue.state === "open";
   const card = document.createElement("details");
   card.className = "issue";
 
@@ -243,7 +254,7 @@ function renderIssue(issue) {
   }
   summary.append(
     main,
-    makeText("span", `issue-state ${isOpen ? "is-open" : "is-closed"}`, isOpen ? "开放" : "已关闭"),
+    makeText("span", "issue-state is-open", "开放"),
   );
 
   const detail = document.createElement("div");
@@ -276,47 +287,55 @@ async function readPublicSnapshot(signal, refresh) {
       return publicSnapshot;
     }
 
-    if (signal.aborted) return publicSnapshot;
-    publicSnapshot = { issues: snapshot.issues, tags: collectTags(snapshot.issues), syncedAt };
+    if (signal.aborted || (publicSnapshot && syncedAt < publicSnapshot.syncedAt)) return publicSnapshot;
+
+    if (recentIssues.size) {
+      const knownIssues = new Set(snapshot.issues.map((issue) => issue.number));
+      for (const [number, issue] of recentIssues) {
+        if (knownIssues.has(number) || Date.parse(issue.created_at) <= syncedAt.getTime()) recentIssues.delete(number);
+      }
+    }
+    const issues = snapshot.issues.filter(isOpenPost);
+    publicSnapshot = { issues, tags: collectTags(issues), syncedAt };
   } catch (error) {
     if (error.name === "AbortError") throw error;
   }
   return publicSnapshot;
 }
 
-function matchesState(issue, state) {
-  return state === "all" || issue.state === state;
-}
-
-function mergeRecentIssues(issues, includeRecent = true) {
-  for (const issue of issues) recentIssues.delete(issue.number);
-  return includeRecent ? [...Array.from(recentIssues.values()).reverse(), ...issues] : issues;
-}
-
-async function getIssuePage(state, page, signal, refresh) {
-  const tagKey = postTags.tagKey(activeTag);
+async function getIssuePage(page, signal, refresh) {
   if (window.ISSUES_CONFIG?.publicSnapshot) {
     const snapshot = await readPublicSnapshot(signal, refresh);
+    if (signal.aborted) return { data: [], hasMore: false };
     if (snapshot) {
-      const issues = mergeRecentIssues(snapshot.issues)
-        .filter((issue) => matchesState(issue, state) && matchesTag(issue, tagKey));
+      const recent = Array.from(recentIssues.values()).reverse();
+      const tagKey = currentTagKey(snapshot.tags, recent);
+      const issues = [...recent, ...snapshot.issues].filter((issue) => matchesTag(issue, tagKey));
       const offset = (page - 1) * pageSize;
       return { data: issues.slice(offset, offset + pageSize), hasMore: offset + pageSize < issues.length, syncedAt: snapshot.syncedAt };
     }
   }
 
-  const params = new URLSearchParams({ state, per_page: String(pageSize), page: String(page) });
+  const params = new URLSearchParams({ state: "open", per_page: String(pageSize), page: String(page) });
   const { data, link } = await requestIssues(`${target.issues}?${params}`, signal);
   if (signal.aborted) return { data: [], hasMore: false };
-  const issues = data.filter((issue) => Number.isSafeInteger(issue?.number) && !("pull_request" in issue));
+  const issues = data.filter(isOpenPost);
+  recentIssues.clear();
   collectTags(issues, discoveredTags);
-  const filtered = mergeRecentIssues(issues, page === 1)
-    .filter((issue) => matchesState(issue, state) && matchesTag(issue, tagKey));
+  const tagKey = currentTagKey(discoveredTags);
+  const filtered = issues.filter((issue) => matchesTag(issue, tagKey));
   return { data: filtered, hasMore: /;\s*rel="next"/.test(link) };
 }
 
 async function loadIssues(reset = true, refresh = false) {
   if (!target) return;
+  if (refresh) {
+    recentIssues.clear();
+    if (!publicSnapshot) {
+      discoveredTags.clear();
+      if (!presetKeys.has(postTags.tagKey(activeTag))) activeTag = "";
+    }
+  }
   if (reset) {
     listRequest?.abort();
     renderedIssues.clear();
@@ -328,19 +347,18 @@ async function loadIssues(reset = true, refresh = false) {
 
   const controller = new AbortController();
   listRequest = controller;
-  const state = elements["state-filter"].value;
   elements["issue-list"].setAttribute("aria-busy", "true");
   elements["load-more"].hidden = true;
   setStatus("list-status", "正在加载帖子…");
 
   try {
-    const { data, hasMore, syncedAt } = await getIssuePage(state, nextPage, controller.signal, refresh);
+    const { data, hasMore, syncedAt } = await getIssuePage(nextPage, controller.signal, refresh);
     if (controller.signal.aborted) return;
     updateTagFilters();
 
     const cards = document.createDocumentFragment();
     for (const issue of data) {
-      if ("pull_request" in issue || renderedIssues.has(issue.number)) continue;
+      if (renderedIssues.has(issue.number)) continue;
       renderedIssues.add(issue.number);
       cards.append(renderIssue(issue));
     }
@@ -356,7 +374,7 @@ async function loadIssues(reset = true, refresh = false) {
     if (controller.signal.aborted) return;
     if (reset) {
       for (const issue of Array.from(recentIssues.values()).reverse()) {
-        if (!matchesState(issue, state) || !matchesTag(issue)) continue;
+        if (!matchesTag(issue)) continue;
         renderedIssues.add(issue.number);
         elements["issue-list"].append(renderIssue(issue));
       }
@@ -620,11 +638,10 @@ async function submitIssue(event) {
   try {
     const data = await requestAuth("/issues", draft, githubSession.session);
     if (!Number.isSafeInteger(data?.number) || data.number < 1) throw new Error(authMessage("upstream_error"));
-    recentIssues.set(data.number, data);
+    if (isOpenPost(data)) recentIssues.set(data.number, data);
     elements["compose-form"].reset();
     const status = setStatus("submit-status", "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
-    if (elements["state-filter"].value === "closed") elements["state-filter"].value = "open";
     if (!matchesTag(data)) activeTag = "";
     loadIssues();
   } catch (error) {
@@ -645,7 +662,6 @@ window.addEventListener("pageshow", (event) => {
     updateAuthControls();
   }
 });
-elements["state-filter"].addEventListener("change", () => loadIssues());
 elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
@@ -660,11 +676,9 @@ if (target) {
   elements["repo-link"].href = target.web;
   elements["repo-link"].hidden = false;
   elements.reload.disabled = false;
-  elements["state-filter"].disabled = false;
   setPosting(false);
 } else {
   elements.reload.disabled = true;
-  elements["state-filter"].disabled = true;
   setPosting(true);
   setStatus("list-status", "请在 config.js 中填写 owner 和 repo 后重新加载页面。", true);
 }
