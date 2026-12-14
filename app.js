@@ -5,6 +5,7 @@ const elements = Object.fromEntries([
   "compose-form", "issue-title", "issue-body", "submit-issue", "submit-status",
   "github-login", "github-logout", "github-auth-status", "compose-help",
   "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error",
+  "compose", "compose-shortcut", "auth-test", "auth-test-region", "auth-test-status",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -30,9 +31,18 @@ const customTagFilter = document.createElement("select");
 const discoveredTags = new Map();
 let activeTag = "";
 const target = resolveRepository();
-const authStorage = `issue-auth:${target?.slug}`;
+const authTestRegions = {
+  hk: { label: "香港", configKey: "authHongKongApi" },
+  "sh-test": { label: "上海", configKey: "authPreviewApi" },
+};
+const authStoragePrefix = `issue-auth:${target?.slug}`;
+const authTestRegion = resolveAuthTestRegion();
+const authStorage = authTestRegion ? `${authStoragePrefix}:${authTestRegion}` : authStoragePrefix;
 const productionAuthBase = parseAuthBase(window.ISSUES_CONFIG?.authApi);
-const authBase = productionAuthBase || parseAuthBase(window.ISSUES_CONFIG?.authPreviewApi);
+const authTestService = authTestRegions[authTestRegion];
+const authBase = authTestService ? parseAuthBase(window.ISSUES_CONFIG?.[authTestService.configKey])
+  : productionAuthBase || parseAuthBase(window.ISSUES_CONFIG?.authPreviewApi);
+const canPost = Boolean(authBase && target && !authTestRegion);
 let githubSession;
 let authBusy = false;
 let returningComment;
@@ -78,6 +88,18 @@ function parseAuthBase(base) {
     // The GitHub App can be enabled after deploying the authorization service.
   }
   return "";
+}
+
+function resolveAuthTestRegion() {
+  const params = new URLSearchParams(location.search);
+  const region = params.get("auth-region");
+  if (Object.hasOwn(authTestRegions, region)) return region;
+
+  // GitHub returns to the canonical Pages URL. Match the state saved by this tab.
+  const state = params.get("state");
+  if (!state || (!params.has("code") && !params.has("error"))) return "";
+  return Object.keys(authTestRegions).find((name) =>
+    readAuthStorage("pending", `${authStoragePrefix}:${name}`)?.state === state) ?? "";
 }
 
 async function requestIssues(path, signal) {
@@ -262,8 +284,8 @@ function renderComment(number, comment) {
 
 function updateCommentControls(view) {
   const sending = sendingComments.has(view.number);
-  view.input.disabled = !authBase || sending;
-  view.button.disabled = !authBase || sending || authBusy;
+  view.input.disabled = !canPost || sending;
+  view.button.disabled = !canPost || sending || authBusy;
   view.button.textContent = githubSession ? "发布追评" : "登录后追评";
 }
 
@@ -301,7 +323,7 @@ function createCommentView(issue, card) {
   const feedback = makeText("p", "feedback comment-submit-status", "");
   feedback.setAttribute("role", "status");
   form.append(label, input, button, feedback);
-  if (authBase) section.append(form);
+  if (canPost) section.append(form);
 
   const fromSnapshot = Array.isArray(issue.comments);
   const known = new Map();
@@ -561,9 +583,9 @@ async function loadIssues(reset = true, refresh = false) {
   }
 }
 
-function readAuthStorage(key) {
+function readAuthStorage(key, prefix = authStorage) {
   try {
-    return JSON.parse(sessionStorage.getItem(`${authStorage}:${key}`));
+    return JSON.parse(sessionStorage.getItem(`${prefix}:${key}`));
   } catch {
     return null;
   }
@@ -599,7 +621,7 @@ function updateAuthControls() {
       : "首次提交需授权 GitHub，授权后会保留草稿。";
     if (!productionAuthBase) help = `站内提交测试中。${help}`;
   }
-  elements["submit-issue"].disabled = !enabled || posting || authBusy;
+  elements["submit-issue"].disabled = !canPost || posting || authBusy;
   elements["compose-help"].textContent = help;
   elements["compose-help"].hidden = !help;
   for (const view of commentViews.values()) updateCommentControls(view);
@@ -656,7 +678,7 @@ async function startGitHubLogin(commentNumber) {
         || typeof state !== "string" || !state.trim() || urlStates.length !== 1 || urlStates[0] !== state) {
       throw new Error(authMessage("oauth_start_response"));
     }
-    const draft = captureDraft();
+    const draft = authTestRegion ? undefined : captureDraft();
     const comment = commentNumber ? { number: commentNumber, body: commentDrafts.get(commentNumber) ?? "" } : undefined;
     try {
       sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft, comment }));
@@ -670,7 +692,7 @@ async function startGitHubLogin(commentNumber) {
     updateAuthControls();
     const view = commentViews.get(commentNumber);
     if (view) setFeedback(view.feedback, error.message, true);
-    else setStatus("submit-status", error.message, true);
+    else setLoginFeedback(error.message, true);
   }
 }
 
@@ -720,8 +742,8 @@ function authMessage(code, comment = false) {
     case "oauth_code_invalid": return "GitHub 授权码已失效。请重新发起登录获取新的授权码。";
     case "oauth_configuration": return "GitHub 拒绝了网站的授权配置。请把故障编号发给管理员。";
     case "oauth_email_unverified": return "请先在 GitHub 验证主邮箱，然后重新登录。";
-    case "oauth_exchange_timeout": return "CloudBase 等待 GitHub 换取登录令牌超时。请重新发起登录。";
-    case "oauth_exchange_unavailable": return "CloudBase 未能从 GitHub 换取登录令牌。请稍后重新登录。";
+    case "oauth_exchange_timeout": return `${authTestRegion === "hk" ? "香港登录节点" : "CloudBase"}等待 GitHub 换取登录令牌超时。请重新发起登录。`;
+    case "oauth_exchange_unavailable": return `${authTestRegion === "hk" ? "香港登录节点" : "CloudBase"}未能从 GitHub 换取登录令牌。请稍后重新登录。`;
     case "oauth_profile_timeout": return "读取 GitHub 账号资料超时。请重新发起登录。";
     case "oauth_profile_unavailable": return "登录服务暂时无法读取 GitHub 账号资料。请稍后重新登录。";
     case "oauth_start_response": return "登录服务返回了无效的 GitHub 授权地址。请重新发起登录。";
@@ -741,7 +763,7 @@ function setLoginFeedback(message, isError = false) {
     returningComment.message = message;
     returningComment.isError = isError;
   } else {
-    setStatus("submit-status", message, isError);
+    setStatus(authTestRegion ? "auth-test-status" : "submit-status", message, isError);
   }
 }
 
@@ -753,7 +775,8 @@ async function initializeAuth() {
   const state = searchParams.get("state");
   const providerError = searchParams.get("error");
   if (returned) {
-    for (const key of ["code", "state", "error", "error_description", "error_uri"]) searchParams.delete(key);
+    for (const key of ["code", "state", "error", "error_description", "error_uri", "iss"]) searchParams.delete(key);
+    if (authTestRegion) searchParams.set("auth-region", authTestRegion);
     history.replaceState(null, "", callbackUrl.href);
   }
   if (!authBase || !target) return;
@@ -767,12 +790,12 @@ async function initializeAuth() {
   const pending = readAuthStorage("pending");
   clearAuthStorage("pending");
   if (pending?.base !== authBase || !state || pending.state !== state || typeof pending.verifier !== "string") {
-    setStatus("submit-status", "请在发起 GitHub 登录的标签页完成授权。", true);
+    setLoginFeedback("请在发起 GitHub 登录的标签页完成授权。", true);
     return;
   }
-  restoreDraft(pending.draft);
+  if (!authTestRegion) restoreDraft(pending.draft);
   const comment = pending.comment;
-  if (Number.isSafeInteger(comment?.number) && comment.number > 0
+  if (!authTestRegion && Number.isSafeInteger(comment?.number) && comment.number > 0
       && typeof comment.body === "string" && comment.body.length <= maxCommentLength) {
     commentDrafts.set(comment.number, comment.body);
     returningComment = { number: comment.number };
@@ -785,6 +808,8 @@ async function initializeAuth() {
   authBusy = true;
   setPosting(true);
   setLoginFeedback("正在完成 GitHub 登录…");
+  const callbackStarted = performance.now();
+  const callbackElapsed = () => ` 授权回调耗时 ${((performance.now() - callbackStarted) / 1000).toFixed(2)} 秒。`;
   try {
     const data = await requestAuth("/auth/session", { code, state, verifier: pending.verifier });
     const entry = { base: authBase, session: data?.session, login: data?.login, expires_at: data?.expires_at };
@@ -795,9 +820,10 @@ async function initializeAuth() {
     } catch {
       // The current page can still use the in-memory session.
     }
-    setLoginFeedback(returningComment ? "已登录 GitHub。检查内容后点击发布追评。" : "已登录 GitHub。检查内容后即可提交。");
+    if (authTestRegion) setLoginFeedback(`GitHub 授权成功。${callbackElapsed()}`);
+    else setLoginFeedback(returningComment ? "已登录 GitHub。检查内容后点击发布追评。" : "已登录 GitHub。检查内容后即可提交。");
   } catch (error) {
-    setLoginFeedback(error.message, true);
+    setLoginFeedback(authTestRegion ? error.message + callbackElapsed() : error.message, true);
   } finally {
     authBusy = false;
     setPosting(false);
@@ -837,7 +863,7 @@ async function restoreCommentPost() {
 async function submitComment(event, view) {
   event.preventDefault();
   const { number, input } = view;
-  if (!authBase || !target || authBusy || sendingComments.has(number)) return;
+  if (!canPost || authBusy || sendingComments.has(number)) return;
   const body = input.value;
   input.setCustomValidity(body.trim() ? "" : "请输入追评内容。");
   if (!input.reportValidity()) return;
@@ -901,7 +927,7 @@ function setPosting(value) {
 
 async function submitIssue(event) {
   event.preventDefault();
-  if (!authBase || !target || posting || authBusy) return;
+  if (!canPost || posting || authBusy) return;
   setStatus("submit-status", "");
   const draft = readDraft();
   if (!draft) return;
@@ -932,7 +958,8 @@ async function submitIssue(event) {
 elements["github-login"].addEventListener("click", () => startGitHubLogin());
 elements["github-logout"].addEventListener("click", () => {
   clearGitHubSession();
-  setStatus("submit-status", "已退出本站的 GitHub 登录。");
+  if (authTestRegion) setLoginFeedback("已退出本次 GitHub 登录测试。");
+  else setStatus("submit-status", "已退出本站的 GitHub 登录。");
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted && authBusy && !posting) {
@@ -948,6 +975,14 @@ for (const id of ["preset-tags", "related-game", "custom-tags", "issue-body"]) {
 }
 elements["compose-form"].addEventListener("submit", submitIssue);
 
+if (authTestRegion) {
+  elements.compose.hidden = true;
+  elements["compose-shortcut"].hidden = true;
+  elements["auth-test"].hidden = false;
+  elements["auth-test-region"].textContent = authBase
+    ? `${authTestService.label}节点。点击 GitHub 登录，验证授权。`
+    : `${authTestService.label}测试节点暂不可用。`;
+}
 initializeTagControls();
 if (target) {
   elements["repo-name"].textContent = target.slug;

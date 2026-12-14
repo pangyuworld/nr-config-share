@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f8f7fa">
   <title>OptiScalerNR 风格码社区</title>
   <link rel="stylesheet" href="./styles.css?v=9">
-  <script src="./config.js?v=5" defer></script>
+  <script src="./config.js?v=6" defer></script>
   <script src="./markdown-it.min.js" defer></script>
   <script src="./post-tags.js?v=2" defer></script>
-  <script src="./app.js?v=12" defer></script>
+  <script src="./app.js?v=13" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -36,7 +36,7 @@
         <p class="hero-credit">基于政宗SAMA的 OptiScalerNR</p>
         <h1 id="community-heading">风格码社区</h1>
         <p class="hero-intro">分享风格码，交流画面调校和软件用法。</p>
-        <a class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
+        <a id="compose-shortcut" class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
       </div>
       <div class="hero-art" aria-hidden="true">
         <span class="hero-grid"></span>
@@ -101,6 +101,12 @@ tags: ["风格码分享", "DLSS"]
           <button id="submit-issue" class="button button-primary" type="submit" aria-describedby="compose-help" disabled>提交 Issue</button>
           <p id="submit-status" class="feedback" role="status"></p>
         </form>
+      </section>
+
+      <section id="auth-test" class="compose-section" aria-labelledby="auth-test-heading" hidden>
+        <h2 id="auth-test-heading">GitHub 登录测试</h2>
+        <p id="auth-test-region" class="field-hint"></p>
+        <p id="auth-test-status" class="feedback" role="status"></p>
       </section>
     </div>
   </main>

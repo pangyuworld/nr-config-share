@@ -8,4 +8,6 @@ window.ISSUES_CONFIG = {
   authApi: "",
   // CloudBase 默认域名仅供站内提交流程测试。访客点击提交或登录时才调用。
   authPreviewApi: "https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com/issue-auth",
+  // 通过 ?auth-region=hk 选用香港登录测试服务。
+  authHongKongApi: "https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com/issue-auth",
 };
