@@ -7,9 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f7f8f4">
   <title>GitHub Issues</title>
-  <link rel="stylesheet" href="./styles.css?v=3">
-  <script src="./config.js?v=4" defer></script>
-  <script src="./app.js?v=5" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=4">
+  <script src="./config.js?v=5" defer></script>
+  <script src="./app.js?v=6" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -20,11 +20,9 @@
         <a id="repo-link" class="repo-link" target="_blank" rel="noopener noreferrer" hidden>打开仓库<span aria-hidden="true"> ↗</span></a>
       </div>
       <div class="header-account">
-        <span id="github-auth-status" class="token-status" role="status" hidden></span>
+        <span id="github-auth-status" class="account-status" role="status" hidden></span>
         <button id="github-login" class="button button-primary" type="button" hidden>GitHub 登录</button>
         <button id="github-logout" class="button" type="button" hidden>退出站点登录</button>
-        <span id="token-status" class="token-status" role="status" hidden>未设置令牌</span>
-        <button id="token-toggle" class="button" type="button" aria-haspopup="dialog" aria-controls="token-panel">令牌设置</button>
       </div>
     </div>
   </header>
@@ -61,7 +59,7 @@
         </div>
         <p id="compose-help" class="field-hint" hidden></p>
         <div class="compose-actions">
-          <button id="submit-issue" class="button button-primary" type="submit" disabled>到 GitHub 提交</button>
+          <button id="submit-issue" class="button button-primary" type="submit" aria-describedby="compose-help" disabled>提交 Issue</button>
           <button id="github-submit" class="button button-link" type="button" disabled hidden>到 GitHub 提交<span aria-hidden="true"> ↗</span></button>
         </div>
         <p id="submit-status" class="feedback" role="status"></p>
@@ -69,23 +67,5 @@
     </section>
   </main>
 
-  <dialog id="token-panel" aria-labelledby="token-heading" aria-describedby="token-help">
-    <div class="dialog-header">
-      <h2 id="token-heading">GitHub 令牌设置</h2>
-      <button id="token-close" class="button button-link" type="button">关闭</button>
-    </div>
-    <p id="token-help" class="field-hint">使用对目标仓库有权限的个人访问令牌。创建 Issue 需要 Issues 的读写权限。令牌只保留在当前页面中，刷新后清除。</p>
-    <form id="token-form">
-      <div class="form-field">
-        <label for="token-input">个人访问令牌</label>
-        <input id="token-input" class="control" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" required>
-      </div>
-      <div class="dialog-actions">
-        <button id="token-save" class="button button-primary" type="submit">使用令牌</button>
-        <button id="token-clear" class="button" type="button">清除令牌</button>
-      </div>
-      <p id="token-message" class="feedback" role="status"></p>
-    </form>
-  </dialog>
 </body>
 </html>

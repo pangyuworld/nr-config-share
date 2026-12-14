@@ -3,8 +3,6 @@
 const elements = Object.fromEntries([
   "repo-name", "repo-link", "state-filter", "reload", "issue-list", "list-status", "load-more",
   "compose-form", "issue-title", "issue-body", "submit-issue", "github-submit", "submit-status",
-  "token-toggle", "token-panel", "token-form", "token-input", "token-status", "token-message",
-  "token-save", "token-clear", "token-close",
   "github-login", "github-logout", "github-auth-status", "compose-help",
 ].map((id) => [id, document.getElementById(id)]));
 
@@ -17,13 +15,14 @@ const renderedIssues = new Set();
 const recentIssues = new Map();
 const target = resolveRepository();
 const authStorage = `issue-auth:${target?.slug}`;
-const authBase = resolveAuthBase();
+const productionAuthBase = parseAuthBase(window.ISSUES_CONFIG?.authApi);
+const previewEnabled = new URLSearchParams(location.search).get("auth-preview") !== "0";
+const previewAuthBase = previewEnabled ? parseAuthBase(window.ISSUES_CONFIG?.authPreviewApi) : "";
+const authBase = productionAuthBase || previewAuthBase;
 let githubSession;
 let authBusy = false;
-let credential = "";
 let listRequest;
 let publicSnapshot;
-let verification;
 let nextPage = 1;
 let posting = false;
 
@@ -54,21 +53,8 @@ function makeRepository(owner, repo) {
   return { slug, web: `https://github.com/${slug}`, issues: `/repos/${slug}/issues` };
 }
 
-function resolveAuthBase() {
-  const config = window.ISSUES_CONFIG ?? {};
-  let base = config.authApi;
-  if (!base && config.authPreviewApi) {
-    const preview = new URLSearchParams(location.search).get("auth-preview");
-    if (preview === "1") base = config.authPreviewApi;
-    try {
-      const key = `${authStorage}:preview`;
-      if (preview === "1") sessionStorage.setItem(key, "1");
-      if (preview === "0") sessionStorage.removeItem(key);
-      if (sessionStorage.getItem(key) === "1") base = config.authPreviewApi;
-    } catch {
-      // Keep an explicitly opened preview visible so login can explain the storage requirement.
-    }
-  }
+function parseAuthBase(base) {
+  if (!base) return "";
   try {
     const url = new URL(base);
     if (url.protocol === "https:" && !url.username && !url.password
@@ -79,17 +65,13 @@ function resolveAuthBase() {
   return "";
 }
 
-async function request(path, { token = credential, signal, body } = {}) {
+async function requestIssues(path, signal) {
   const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": apiVersion };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body) headers["Content-Type"] = "application/json";
 
   let response;
   try {
     response = await fetch(`${apiOrigin}${path}`, {
-      method: body ? "POST" : "GET",
       headers,
-      body: body ? JSON.stringify(body) : undefined,
       signal,
       credentials: "omit",
       redirect: "error",
@@ -105,14 +87,12 @@ async function request(path, { token = credential, signal, body } = {}) {
 
 function responseMessage(response) {
   if (response.status === 429 || response.headers.get("x-ratelimit-remaining") === "0") {
-    return "GitHub API 请求已达限额，请稍后重试。公开仓库也可以设置个人令牌后再试。";
+    return "GitHub API 请求已达限额，请稍后重试。";
   }
   switch (response.status) {
-    case 401: return "GitHub 令牌无效或已过期。请在令牌设置中更新。";
-    case 403: return "GitHub 拒绝了请求。请检查令牌对目标仓库的访问权限。";
-    case 404: return "GitHub 找不到仓库或资源。请核对仓库地址和令牌的访问权限。";
+    case 403: return "GitHub 拒绝了请求。请检查目标仓库是否公开。";
+    case 404: return "GitHub 找不到仓库或资源。请核对仓库地址并确认仓库已公开。";
     case 410: return "目标仓库未启用 Issues。请在仓库设置中启用。";
-    case 422: return "GitHub 未接受这条 Issue。请检查内容或稍后重试。";
     default: return `GitHub API 请求失败（HTTP ${response.status}），请稍后重试。`;
   }
 }
@@ -203,7 +183,7 @@ async function readPublicSnapshot(signal, refresh) {
 }
 
 async function getIssuePage(state, page, signal, refresh) {
-  if (!credential && window.ISSUES_CONFIG?.publicSnapshot) {
+  if (window.ISSUES_CONFIG?.publicSnapshot) {
     const snapshot = await readPublicSnapshot(signal, refresh);
     if (snapshot) {
       for (const issue of snapshot.issues) recentIssues.delete(issue.number);
@@ -215,7 +195,7 @@ async function getIssuePage(state, page, signal, refresh) {
   }
 
   const params = new URLSearchParams({ state, per_page: String(pageSize), page: String(page) });
-  const { data, link } = await request(`${target.issues}?${params}`, { signal });
+  const { data, link } = await requestIssues(`${target.issues}?${params}`, signal);
   return { data, hasMore: /;\s*rel="next"/.test(link) };
 }
 
@@ -273,51 +253,6 @@ async function loadIssues(reset = true, refresh = false) {
   }
 }
 
-function setCredential(token, login) {
-  credential = token;
-  setStatus("token-status", login ? `已连接 ${login}` : "未设置令牌");
-  elements["token-clear"].disabled = !token;
-  updateAuthControls();
-  loadIssues();
-}
-
-async function saveToken(event) {
-  event.preventDefault();
-  if (verification) return;
-  const input = elements["token-input"];
-  const token = input.value.trim();
-  if (!token || /\s/.test(token)) {
-    setStatus("token-message", "请输入完整的 GitHub 个人访问令牌。", true);
-    return;
-  }
-
-  const controller = new AbortController();
-  verification = controller;
-  elements["token-save"].disabled = true;
-  setStatus("token-message", "正在验证令牌…");
-  try {
-    const { data } = await request("/user", { token, signal: controller.signal });
-    if (controller.signal.aborted || !elements["token-panel"].open) return;
-    setCredential(token, data.login);
-    elements["token-panel"].close();
-  } catch (error) {
-    if (!controller.signal.aborted) setStatus("token-message", error.message, true);
-  } finally {
-    if (verification === controller) {
-      verification = undefined;
-      elements["token-save"].disabled = false;
-    }
-  }
-}
-
-function clearTokenDraft() {
-  verification?.abort();
-  verification = undefined;
-  elements["token-input"].value = "";
-  elements["token-save"].disabled = false;
-  setStatus("token-message", "");
-}
-
 function readAuthStorage(key) {
   try {
     return JSON.parse(sessionStorage.getItem(`${authStorage}:${key}`));
@@ -348,19 +283,17 @@ function updateAuthControls() {
   elements["github-logout"].disabled = posting;
   elements["github-auth-status"].hidden = !enabled || !githubSession;
   setStatus("github-auth-status", githubSession ? `已登录 ${githubSession.login}` : "");
-  elements["token-status"].hidden = !credential;
 
-  const useGitHubForm = !enabled && !credential;
-  let submitLabel = "提交 Issue";
   let help = "";
-  if (useGitHubForm) submitLabel = "到 GitHub 提交";
-  if (enabled && !githubSession && !credential) {
-    submitLabel = "登录后提交";
-    help = "用 GitHub 登录后即可在本站提交。";
+  if (enabled) {
+    help = githubSession
+      ? `将以 ${githubSession.login} 的 GitHub 身份提交。`
+      : "首次提交需授权 GitHub，授权后会保留草稿。";
+    if (!productionAuthBase) help = `站内提交测试中。${help}`;
   }
-  if (githubSession) help = `将以 ${githubSession.login} 的 GitHub 身份提交。`;
-  elements["submit-issue"].textContent = submitLabel;
-  elements["github-submit"].hidden = useGitHubForm;
+  elements["submit-issue"].textContent = target && !enabled ? "到 GitHub 提交" : "提交 Issue";
+  elements["submit-issue"].disabled = !target || posting || authBusy;
+  elements["github-submit"].hidden = !enabled;
   elements["compose-help"].textContent = help;
   elements["compose-help"].hidden = !help;
 }
@@ -532,7 +465,7 @@ function openGitHub(draft = readDraft()) {
 
 function setPosting(value) {
   posting = value;
-  for (const id of ["issue-title", "issue-body", "submit-issue", "github-submit"]) {
+  for (const id of ["issue-title", "issue-body", "github-submit"]) {
     elements[id].disabled = value;
   }
   updateAuthControls();
@@ -544,7 +477,7 @@ async function submitIssue(event) {
   const draft = readDraft();
   if (!draft) return;
   if (githubSession && !activeSession(githubSession)) clearGitHubSession();
-  if (!githubSession && !credential) {
+  if (!githubSession) {
     setStatus("submit-status", "");
     if (authBase) startGitHubLogin();
     else openGitHub(draft);
@@ -554,11 +487,9 @@ async function submitIssue(event) {
   setPosting(true);
   setStatus("submit-status", "正在提交…");
   try {
-    const data = githubSession
-      ? await requestAuth("/issues", draft, githubSession.session)
-      : (await request(target.issues, { body: draft })).data;
+    const data = await requestAuth("/issues", draft, githubSession.session);
     if (!Number.isSafeInteger(data?.number) || data.number < 1) throw new Error(authMessage("upstream_error"));
-    if (githubSession) recentIssues.set(data.number, data);
+    recentIssues.set(data.number, data);
     elements["compose-form"].reset();
     const status = setStatus("submit-status", "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
@@ -571,7 +502,6 @@ async function submitIssue(event) {
   }
 }
 
-elements["token-toggle"].addEventListener("click", () => elements["token-panel"].showModal());
 elements["github-login"].addEventListener("click", startGitHubLogin);
 elements["github-logout"].addEventListener("click", () => {
   clearGitHubSession();
@@ -582,14 +512,6 @@ window.addEventListener("pageshow", (event) => {
     authBusy = false;
     updateAuthControls();
   }
-});
-elements["token-close"].addEventListener("click", () => elements["token-panel"].close());
-elements["token-panel"].addEventListener("close", clearTokenDraft);
-elements["token-form"].addEventListener("submit", saveToken);
-elements["token-clear"].disabled = true;
-elements["token-clear"].addEventListener("click", () => {
-  setCredential("", "");
-  elements["token-panel"].close();
 });
 elements["state-filter"].addEventListener("change", () => loadIssues());
 elements.reload.addEventListener("click", () => loadIssues(true, true));
