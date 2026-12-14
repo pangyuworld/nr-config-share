@@ -1,8 +1,28 @@
 # nr-config-share
 
-## GitHub Issues 页面
+## OptiScalerNR 风格码社区
 
-在 GitHub Pages 上浏览仓库的 Issue，按状态筛选，展开条目查看正文。访客可以填写标题和正文，点「提交 Issue」开始测试站内提交。首次使用时授权 GitHub，回到页面核对草稿后再点一次即可提交。页面无需访客提供个人访问令牌。
+这里用于分享政宗SAMA 的 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。在社区可以按状态或标签筛选，展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开社区](https://pangyuworld.github.io/nr-config-share/)
+
+### 发布与标签
+
+填写标题和 Markdown 正文，可勾选「风格码分享」「软件讨论」，也可用逗号或顿号输入自定义标签。已经有 Markdown 文档时，可直接粘贴带头部标签的全文。页面会合并头部标签和表单选择，去重后写回 Issue 正文开头。
+
+````markdown
+---
+tags:
+  - 风格码分享
+  - DLSS
+---
+
+## 适用场景
+
+说明使用的游戏或配置，并用 Markdown 代码块粘贴风格码。
+````
+
+同样支持 `tags: [风格码分享, DLSS]`。每篇帖子最多添加 12 个不同标签，每个标签最多 50 个字符。社区把头部标签显示在帖子列表里，也保留仓库已有的 GitHub Issue 标签供筛选。站内发布只写正文的头部标签。
+
+首次点击「提交 Issue」会进入 GitHub 授权。在同一标签页返回后，标题、正文和表单标签会恢复，确认后再点「提交 Issue」即可发布。
 
 ### 配置目标仓库
 
@@ -29,7 +49,7 @@ window.ISSUES_CONFIG = {
 
 ### 部署到 GitHub Pages
 
-1. 将 `index.html`、`styles.css`、`app.js`、`config.js` 和 `.nojekyll` 提交到 GitHub 仓库的 `main` 分支根目录。请保留 `.nojekyll` 文件名前的点。
+1. 将页面文件和 Markdown 渲染所需的本地脚本提交到 GitHub 仓库的 `main` 分支。请保留根目录的 `.nojekyll`。
 2. 打开仓库的 **Settings → Pages**，在 **Build and deployment** 下将 **Source** 选为 **Deploy from a branch**。
 3. 选择 `main` 和 `/(root)`，点击 **Save**。如果你将文件放到其他分支，选择对应分支。
 4. 完成部署后，在 **Settings → Pages** 打开站点链接。默认项目站点地址是 `https://OWNER.github.io/REPO/`，用户或组织站点的默认地址是 `https://OWNER.github.io/`。[配置 Pages 发布来源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-from-a-branch)

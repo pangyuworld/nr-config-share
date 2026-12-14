@@ -4,6 +4,7 @@ const elements = Object.fromEntries([
   "repo-name", "repo-link", "state-filter", "reload", "issue-list", "list-status", "load-more",
   "compose-form", "issue-title", "issue-body", "submit-issue", "submit-status",
   "github-login", "github-logout", "github-auth-status", "compose-help",
+  "tag-filters", "preset-tags", "custom-tags", "tag-error",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -13,6 +14,15 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
 const syncTimeFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 const renderedIssues = new Set();
 const recentIssues = new Map();
+const issueMetadata = new WeakMap();
+const postTags = window.PostTags;
+const presetTags = postTags.PRESETS;
+const presetKeys = new Set(presetTags.map(postTags.tagKey));
+const presetInputs = [];
+const tagButtons = new Map();
+const customTagFilter = document.createElement("select");
+const discoveredTags = new Map();
+let activeTag = "";
 const target = resolveRepository();
 const authStorage = `issue-auth:${target?.slug}`;
 const productionAuthBase = parseAuthBase(window.ISSUES_CONFIG?.authApi);
@@ -121,6 +131,91 @@ function issueUrl(number) {
   return `${target.web}/issues/${number}`;
 }
 
+function readIssueMetadata(issue) {
+  if (!issueMetadata.has(issue)) {
+    const parsed = postTags.parseFrontMatter(issue.body);
+    const githubTags = Array.isArray(issue.labels)
+      ? issue.labels.map((label) => typeof label === "string" ? label : label?.name)
+      : [];
+    const tags = postTags.uniqueTags([...parsed.tags, ...githubTags]);
+    issueMetadata.set(issue, { body: parsed.body, tags, keys: new Set(tags.map(postTags.tagKey)) });
+  }
+  return issueMetadata.get(issue);
+}
+
+function setTagKind(element, name) {
+  const index = presetTags.indexOf(name);
+  if (index >= 0) element.dataset.tagKind = index === 0 ? "style" : "discussion";
+}
+
+function collectTags(issues, catalog = new Map()) {
+  for (const issue of issues) {
+    for (const tag of readIssueMetadata(issue).tags) {
+      const key = postTags.tagKey(tag);
+      if (!catalog.has(key)) catalog.set(key, tag);
+    }
+  }
+  return catalog;
+}
+
+function matchesTag(issue, key = postTags.tagKey(activeTag)) {
+  return !key || readIssueMetadata(issue).keys.has(key);
+}
+
+function selectTag(name) {
+  if (postTags.tagKey(name) === postTags.tagKey(activeTag)) return;
+  activeTag = name;
+  updateTagFilters();
+  loadIssues();
+}
+
+function updateTagFilters() {
+  const activeKey = postTags.tagKey(activeTag);
+  for (const [key, button] of tagButtons) button.setAttribute("aria-pressed", String(activeKey === key));
+
+  const customTags = new Map(publicSnapshot?.tags ?? discoveredTags);
+  collectTags(recentIssues.values(), customTags);
+  const customSelected = activeKey && !presetKeys.has(activeKey);
+  if (customSelected && !customTags.has(activeKey)) customTags.set(activeKey, activeTag);
+  const extras = [...customTags]
+    .filter(([key]) => !presetKeys.has(key))
+    .sort(([, a], [, b]) => a.localeCompare(b, "zh-CN"));
+  customTagFilter.replaceChildren(new Option("自定义标签", ""), ...extras.map(([key, name]) => new Option(name, key)));
+  customTagFilter.value = customSelected ? activeKey : "";
+  customTagFilter.hidden = !extras.length;
+}
+
+function initializeTagControls() {
+  for (const name of ["", ...presetTags]) {
+    const filter = makeText("button", "tag-filter", name || "全部");
+    filter.type = "button";
+    filter.disabled = !target;
+    setTagKind(filter, name);
+    filter.addEventListener("click", () => selectTag(name));
+    tagButtons.set(postTags.tagKey(name), filter);
+    elements["tag-filters"].append(filter);
+  }
+  customTagFilter.className = "control tag-select";
+  customTagFilter.setAttribute("aria-label", "按自定义标签筛选");
+  customTagFilter.addEventListener("change", () => {
+    selectTag(customTagFilter.value ? customTagFilter.selectedOptions[0].text : "");
+  });
+  elements["tag-filters"].append(customTagFilter);
+  updateTagFilters();
+
+  for (const name of presetTags) {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = name;
+    const label = document.createElement("label");
+    label.className = "preset-tag";
+    setTagKind(label, name);
+    label.append(input, makeText("span", "", name));
+    elements["preset-tags"].append(label);
+    presetInputs.push(input);
+  }
+}
+
 function renderIssue(issue) {
   const isOpen = issue.state === "open";
   const card = document.createElement("details");
@@ -128,31 +223,39 @@ function renderIssue(issue) {
 
   const summary = document.createElement("summary");
   summary.className = "issue-summary";
+  const main = document.createElement("span");
+  main.className = "issue-main";
+  const created = new Date(issue.created_at);
+  const metadata = [`#${issue.number}`, issue.user?.login, Number.isNaN(created.getTime()) ? "" : dateFormat.format(created)]
+    .filter(Boolean).join(" · ");
+  main.append(makeText("span", "issue-title", issue.title), makeText("span", "issue-meta", metadata));
+  const post = readIssueMetadata(issue);
+  if (post.tags.length) {
+    const labels = document.createElement("span");
+    labels.className = "issue-labels";
+    for (const tag of post.tags) {
+      const label = makeText("span", "issue-label", tag);
+      setTagKind(label, tag);
+      labels.append(label);
+    }
+    main.append(labels);
+  }
   summary.append(
-    makeText("span", "issue-number", `#${issue.number}`),
-    makeText("span", "issue-title", issue.title),
+    main,
     makeText("span", `issue-state ${isOpen ? "is-open" : "is-closed"}`, isOpen ? "开放" : "已关闭"),
   );
 
   const detail = document.createElement("div");
   detail.className = "issue-detail";
-  const created = new Date(issue.created_at);
-  const metadata = [issue.user?.login, Number.isNaN(created.getTime()) ? "" : dateFormat.format(created)]
-    .filter(Boolean).join(" · ");
-  if (metadata) detail.append(makeText("p", "issue-meta", metadata));
-  if (issue.labels?.length) {
-    const labels = document.createElement("div");
-    labels.className = "issue-labels";
-    for (const label of issue.labels) {
-      labels.append(makeText("span", "issue-label", typeof label === "string" ? label : label.name));
-    }
-    detail.append(labels);
-  }
-  detail.append(
-    makeText("pre", "issue-body", issue.body || "此 Issue 没有正文。"),
-    makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)),
-  );
+  const content = document.createElement("div");
+  content.className = "issue-body markdown-body";
+  detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)));
   card.append(summary, detail);
+  card.addEventListener("toggle", () => {
+    if (!card.open || content.hasChildNodes()) return;
+    if (!post.body.trim()) content.textContent = "这篇帖子没有正文。";
+    else postTags.renderMarkdown(content, post.body);
+  });
   return card;
 }
 
@@ -173,20 +276,29 @@ async function readPublicSnapshot(signal, refresh) {
     }
 
     if (signal.aborted) return publicSnapshot;
-    publicSnapshot = { issues: snapshot.issues, syncedAt };
+    publicSnapshot = { issues: snapshot.issues, tags: collectTags(snapshot.issues), syncedAt };
   } catch (error) {
     if (error.name === "AbortError") throw error;
   }
   return publicSnapshot;
 }
 
+function matchesState(issue, state) {
+  return state === "all" || issue.state === state;
+}
+
+function mergeRecentIssues(issues, includeRecent = true) {
+  for (const issue of issues) recentIssues.delete(issue.number);
+  return includeRecent ? [...Array.from(recentIssues.values()).reverse(), ...issues] : issues;
+}
+
 async function getIssuePage(state, page, signal, refresh) {
+  const tagKey = postTags.tagKey(activeTag);
   if (window.ISSUES_CONFIG?.publicSnapshot) {
     const snapshot = await readPublicSnapshot(signal, refresh);
     if (snapshot) {
-      for (const issue of snapshot.issues) recentIssues.delete(issue.number);
-      const merged = [...Array.from(recentIssues.values()).reverse(), ...snapshot.issues];
-      const issues = state === "all" ? merged : merged.filter((issue) => issue.state === state);
+      const issues = mergeRecentIssues(snapshot.issues)
+        .filter((issue) => matchesState(issue, state) && matchesTag(issue, tagKey));
       const offset = (page - 1) * pageSize;
       return { data: issues.slice(offset, offset + pageSize), hasMore: offset + pageSize < issues.length, syncedAt: snapshot.syncedAt };
     }
@@ -194,7 +306,12 @@ async function getIssuePage(state, page, signal, refresh) {
 
   const params = new URLSearchParams({ state, per_page: String(pageSize), page: String(page) });
   const { data, link } = await requestIssues(`${target.issues}?${params}`, signal);
-  return { data, hasMore: /;\s*rel="next"/.test(link) };
+  if (signal.aborted) return { data: [], hasMore: false };
+  const issues = data.filter((issue) => Number.isSafeInteger(issue?.number) && !("pull_request" in issue));
+  collectTags(issues, discoveredTags);
+  const filtered = mergeRecentIssues(issues, page === 1)
+    .filter((issue) => matchesState(issue, state) && matchesTag(issue, tagKey));
+  return { data: filtered, hasMore: /;\s*rel="next"/.test(link) };
 }
 
 async function loadIssues(reset = true, refresh = false) {
@@ -210,13 +327,15 @@ async function loadIssues(reset = true, refresh = false) {
 
   const controller = new AbortController();
   listRequest = controller;
+  const state = elements["state-filter"].value;
   elements["issue-list"].setAttribute("aria-busy", "true");
   elements["load-more"].hidden = true;
-  setStatus("list-status", "正在加载 Issue…");
+  setStatus("list-status", "正在加载帖子…");
 
   try {
-    const { data, hasMore, syncedAt } = await getIssuePage(elements["state-filter"].value, nextPage, controller.signal, refresh);
+    const { data, hasMore, syncedAt } = await getIssuePage(state, nextPage, controller.signal, refresh);
     if (controller.signal.aborted) return;
+    updateTagFilters();
 
     const cards = document.createDocumentFragment();
     for (const issue of data) {
@@ -227,19 +346,21 @@ async function loadIssues(reset = true, refresh = false) {
     elements["issue-list"].append(cards);
     nextPage = hasMore ? nextPage + 1 : 0;
     elements["load-more"].hidden = nextPage === 0;
-    const emptyMessage = nextPage ? "暂未加载到匹配的 Issue，可以继续加载。" : "当前筛选下没有 Issue。";
+    const emptyMessage = nextPage ? "当前页没有匹配的帖子，可以继续加载。" : "当前筛选下没有帖子。";
     const messages = [];
     if (!renderedIssues.size) messages.push(emptyMessage);
     if (syncedAt) messages.push(`列表更新于 ${syncTimeFormat.format(syncedAt)}`);
     setStatus("list-status", messages.join(" "));
   } catch (error) {
     if (controller.signal.aborted) return;
-    if (reset && elements["state-filter"].value !== "closed") {
+    if (reset) {
       for (const issue of Array.from(recentIssues.values()).reverse()) {
+        if (!matchesState(issue, state) || !matchesTag(issue)) continue;
         renderedIssues.add(issue.number);
         elements["issue-list"].append(renderIssue(issue));
       }
     }
+    updateTagFilters();
     const status = setStatus("list-status", `${error.message} `, true);
     status.append(makeLink("issue-link", "在 GitHub 查看 Issues", `${target.web}/issues`));
     elements["load-more"].hidden = reset;
@@ -304,6 +425,23 @@ function base64Url(bytes) {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function captureDraft() {
+  return {
+    title: elements["issue-title"].value,
+    body: elements["issue-body"].value,
+    selectedTags: presetInputs.filter((input) => input.checked).map((input) => input.value),
+    customTags: elements["custom-tags"].value,
+  };
+}
+
+function restoreDraft(draft) {
+  elements["issue-title"].value = draft?.title ?? "";
+  elements["issue-body"].value = draft?.body ?? "";
+  elements["custom-tags"].value = draft?.customTags ?? "";
+  const selected = Array.isArray(draft?.selectedTags) ? draft.selectedTags : [];
+  for (const input of presetInputs) input.checked = selected.includes(input.value);
+}
+
 async function startGitHubLogin() {
   if (!authBase || !target || authBusy || posting) return;
   authBusy = true;
@@ -326,7 +464,7 @@ async function startGitHubLogin() {
         || typeof state !== "string" || !state.trim() || urlStates.length !== 1 || urlStates[0] !== state) {
       throw new Error(authMessage("login_failed"));
     }
-    const draft = { title: elements["issue-title"].value, body: elements["issue-body"].value };
+    const draft = captureDraft();
     try {
       sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft }));
     } catch {
@@ -405,8 +543,7 @@ async function initializeAuth() {
     setStatus("submit-status", "请在发起 GitHub 登录的标签页完成授权。", true);
     return;
   }
-  elements["issue-title"].value = pending.draft?.title ?? "";
-  elements["issue-body"].value = pending.draft?.body ?? "";
+  restoreDraft(pending.draft);
   if (providerError || !code) {
     setStatus("submit-status", authMessage(providerError), true);
     return;
@@ -431,32 +568,46 @@ async function initializeAuth() {
   } finally {
     authBusy = false;
     setPosting(false);
+    if (elements["issue-title"].value) elements["submit-issue"].focus();
   }
 }
 
 function readDraft() {
   const title = elements["issue-title"];
-  title.setCustomValidity(title.value.trim() ? "" : "请输入 Issue 标题。");
+  title.setCustomValidity(title.value.trim() ? "" : "请输入帖子标题。");
   if (!elements["compose-form"].reportValidity()) return null;
-  return { title: title.value.trim(), body: elements["issue-body"].value };
+  const draft = captureDraft();
+  let body;
+  try {
+    body = postTags.formatIssueBody(draft.body, draft.selectedTags, draft.customTags);
+  } catch (error) {
+    setStatus("tag-error", error.message, true);
+    return null;
+  }
+  setStatus("tag-error", "");
+  if (body.length > elements["issue-body"].maxLength) {
+    setStatus("submit-status", "正文和标签合计过长。请缩短正文后再提交。", true);
+    elements["issue-body"].focus();
+    return null;
+  }
+  return { title: draft.title.trim(), body };
 }
 
 function setPosting(value) {
   posting = value;
-  for (const id of ["issue-title", "issue-body"]) {
-    elements[id].disabled = value;
-  }
+  for (const id of ["issue-title", "issue-body", "custom-tags"]) elements[id].disabled = value;
+  for (const input of presetInputs) input.disabled = value;
   updateAuthControls();
 }
 
 async function submitIssue(event) {
   event.preventDefault();
   if (!authBase || !target || posting || authBusy) return;
+  setStatus("submit-status", "");
   const draft = readDraft();
   if (!draft) return;
   if (githubSession && !activeSession(githubSession)) clearGitHubSession();
   if (!githubSession) {
-    setStatus("submit-status", "");
     startGitHubLogin();
     return;
   }
@@ -471,6 +622,7 @@ async function submitIssue(event) {
     const status = setStatus("submit-status", "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
     if (elements["state-filter"].value === "closed") elements["state-filter"].value = "open";
+    if (!matchesTag(data)) activeTag = "";
     loadIssues();
   } catch (error) {
     setStatus("submit-status", error.message, true);
@@ -494,8 +646,12 @@ elements["state-filter"].addEventListener("change", () => loadIssues());
 elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
+for (const id of ["preset-tags", "custom-tags", "issue-body"]) {
+  elements[id].addEventListener("input", () => setStatus("tag-error", ""));
+}
 elements["compose-form"].addEventListener("submit", submitIssue);
 
+initializeTagControls();
 if (target) {
   elements["repo-name"].textContent = target.slug;
   elements["repo-link"].href = target.web;
