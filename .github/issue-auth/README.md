@@ -11,7 +11,7 @@ GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换�
 
 ## CloudBase HTTP 云函数
 
-在 `cloud1` 环境创建 `nr-config-issue-auth`。用 Node.js 20.19 或兼容的较新运行时，类型选择 **HTTP 云函数**，监听 `9000`。入口是 `scf_bootstrap`，以 LF 换行保存并设置可执行权限。将 `scf_bootstrap`、`server.mjs` 和 `service.mjs` 放在上传 ZIP 的根目录。代码使用 Node.js 内置模块，执行超时设为 25 秒以留出调用 GitHub 的时间。[HTTP 云函数部署](https://docs.cloudbase.net/cloud-function/develop/how-to-writing-functions-code) · [启动文件](https://docs.cloudbase.net/cloud-function/develop/scf-bootstrap)
+在 `cloud1` 环境创建 `nr-config-issue-auth`。用 Node.js 20.19 或兼容的较新运行时，类型选择 **HTTP 云函数**，监听 `9000`。入口是 `scf_bootstrap`，以 LF 换行保存并设置可执行权限。将 `scf_bootstrap`、`server.mjs` 和 `service.mjs` 放在上传 ZIP 的根目录。代码使用 Node.js 内置模块。每次调用 GitHub 的超时为 20 秒，函数执行超时设为 50 秒，为授权和追评各自的两次顺序调用留出余量。[HTTP 云函数部署](https://docs.cloudbase.net/cloud-function/develop/how-to-writing-functions-code) · [启动文件](https://docs.cloudbase.net/cloud-function/develop/scf-bootstrap)
 
 更新现有函数时，在 **函数代码 → 上传代码** 选择 ZIP，通过「部署」旁的下拉菜单选择「部署且不安装依赖」。
 
@@ -29,7 +29,7 @@ GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换�
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
 
-需要将服务复制到其他项目时，可额外设置 `PAGES_URL`、`GITHUB_REPOSITORY` 和 `GITHUB_REPOSITORY_ID`。回调 URL 必须与 GitHub App 中填写的地址相同。`SESSION_KEY` 轮换后，访客需要重新授权。
+需要将服务复制到其他项目时，可额外设置 `PAGES_URL`、`GITHUB_REPOSITORY` 和 `GITHUB_REPOSITORY_ID`。回调 URL 必须与 GitHub App 中填写的地址相同。`SESSION_KEY` 轮换后，访客需要重新授权。站内会话最长 8 小时，并受 GitHub 返回的令牌寿命约束。[GitHub App 用户令牌有效期](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
 
 ## 网关与验证
 

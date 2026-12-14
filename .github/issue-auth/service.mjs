@@ -4,6 +4,8 @@ const apiVersion = "2026-03-10";
 const defaultPages = "https://pangyuworld.github.io/nr-config-share/";
 const defaultRepository = "pangyuworld/nr-config-share";
 const defaultRepositoryId = "1496407270";
+const githubTimeoutMs = 20_000;
+const maxSessionSeconds = 28_800;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const verifierPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -90,10 +92,11 @@ async function finishLogin(request, env, pages, repository, origin, key) {
     });
     const repositoryId = env.GITHUB_REPOSITORY_ID ?? (repository === defaultRepository ? defaultRepositoryId : "");
     if (/^\d+$/.test(repositoryId)) parameters.set("repository_id", repositoryId);
+    const exchangeStartedAt = secondsNow();
     const tokenResponse = await fetch(`${github}/login/oauth/access_token`, {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(githubTimeoutMs),
       headers: { Accept: "application/json" },
       body: parameters,
     });
@@ -102,6 +105,10 @@ async function finishLogin(request, env, pages, repository, origin, key) {
     if (typeof token.access_token !== "string" || !token.access_token) {
       return json({ error: "login_failed" }, 401, origin);
     }
+    const lifetime = token.expires_in === undefined ? maxSessionSeconds : Math.floor(Number(token.expires_in));
+    if (!Number.isFinite(lifetime) || lifetime <= 0) return json({ error: "login_failed" }, 502, origin);
+    const expiresAt = exchangeStartedAt + Math.min(maxSessionSeconds, lifetime);
+    if (expiresAt <= secondsNow()) return json({ error: "login_failed" }, 502, origin);
 
     const profileResponse = await githubRequest("/user", token.access_token);
     if (!profileResponse.ok) return json({ error: "login_failed" }, 502, origin);
@@ -110,9 +117,7 @@ async function finishLogin(request, env, pages, repository, origin, key) {
       return json({ error: "login_failed" }, 502, origin);
     }
 
-    const lifetime = token.expires_in === undefined ? 3600 : Math.floor(Number(token.expires_in));
-    if (!Number.isFinite(lifetime) || lifetime <= 0) return json({ error: "login_failed" }, 502, origin);
-    const expiresAt = secondsNow() + Math.min(3600, lifetime);
+    if (expiresAt <= secondsNow()) return json({ error: "login_failed" }, 502, origin);
     const session = await seal(key, "session", { token: token.access_token, exp: expiresAt });
     return json({ session, login: profile.login, expires_at: expiresAt }, 200, origin);
   } catch {
@@ -215,7 +220,7 @@ function githubRequest(path, token, body) {
   return fetch(`${githubApi}${path}`, {
     method: body ? "POST" : "GET",
     redirect: "error",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(githubTimeoutMs),
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
