@@ -4,7 +4,7 @@ const elements = Object.fromEntries([
   "repo-name", "repo-link", "state-filter", "reload", "issue-list", "list-status", "load-more",
   "compose-form", "issue-title", "issue-body", "submit-issue", "submit-status",
   "github-login", "github-logout", "github-auth-status", "compose-help",
-  "tag-filters", "preset-tags", "custom-tags", "tag-error",
+  "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -138,7 +138,7 @@ function readIssueMetadata(issue) {
       ? issue.labels.map((label) => typeof label === "string" ? label : label?.name)
       : [];
     const tags = postTags.uniqueTags([...parsed.tags, ...githubTags]);
-    issueMetadata.set(issue, { body: parsed.body, tags, keys: new Set(tags.map(postTags.tagKey)) });
+    issueMetadata.set(issue, { body: parsed.body, game: parsed.game, tags, keys: new Set(tags.map(postTags.tagKey)) });
   }
   return issueMetadata.get(issue);
 }
@@ -230,6 +230,7 @@ function renderIssue(issue) {
     .filter(Boolean).join(" · ");
   main.append(makeText("span", "issue-title", issue.title), makeText("span", "issue-meta", metadata));
   const post = readIssueMetadata(issue);
+  if (post.game) main.append(makeText("span", "issue-game", `相关游戏 · ${post.game}`));
   if (post.tags.length) {
     const labels = document.createElement("span");
     labels.className = "issue-labels";
@@ -430,6 +431,7 @@ function captureDraft() {
     title: elements["issue-title"].value,
     body: elements["issue-body"].value,
     selectedTags: presetInputs.filter((input) => input.checked).map((input) => input.value),
+    game: elements["related-game"].value,
     customTags: elements["custom-tags"].value,
   };
 }
@@ -437,6 +439,7 @@ function captureDraft() {
 function restoreDraft(draft) {
   elements["issue-title"].value = draft?.title ?? "";
   elements["issue-body"].value = draft?.body ?? "";
+  elements["related-game"].value = draft?.game ?? "";
   elements["custom-tags"].value = draft?.customTags ?? "";
   const selected = Array.isArray(draft?.selectedTags) ? draft.selectedTags : [];
   for (const input of presetInputs) input.checked = selected.includes(input.value);
@@ -579,7 +582,7 @@ function readDraft() {
   const draft = captureDraft();
   let body;
   try {
-    body = postTags.formatIssueBody(draft.body, draft.selectedTags, draft.customTags);
+    body = postTags.formatIssueBody(draft.body, draft.selectedTags, draft.customTags, draft.game);
   } catch (error) {
     setStatus("tag-error", error.message, true);
     return null;
@@ -595,7 +598,7 @@ function readDraft() {
 
 function setPosting(value) {
   posting = value;
-  for (const id of ["issue-title", "issue-body", "custom-tags"]) elements[id].disabled = value;
+  for (const id of ["issue-title", "issue-body", "related-game", "custom-tags"]) elements[id].disabled = value;
   for (const input of presetInputs) input.disabled = value;
   updateAuthControls();
 }
@@ -646,7 +649,7 @@ elements["state-filter"].addEventListener("change", () => loadIssues());
 elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
-for (const id of ["preset-tags", "custom-tags", "issue-body"]) {
+for (const id of ["preset-tags", "related-game", "custom-tags", "issue-body"]) {
   elements[id].addEventListener("input", () => setStatus("tag-error", ""));
 }
 elements["compose-form"].addEventListener("submit", submitIssue);

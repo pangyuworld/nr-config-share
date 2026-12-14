@@ -4,6 +4,7 @@ window.PostTags = (() => {
   const PRESETS = Object.freeze(["风格码分享", "软件讨论"]);
   const maxTags = 12;
   const maxTagLength = 50;
+  const maxGameLength = 100;
   const tagKey = (value) => typeof value === "string" ? value.trim().normalize("NFC").toLowerCase() : "";
 
   function normalizeTag(value) {
@@ -23,7 +24,7 @@ window.PostTags = (() => {
     return [...tags.values()];
   }
 
-  function readTag(value) {
+  function readScalar(value) {
     const text = value.trim();
     if (text.startsWith('"')) {
       const match = /^("(?:[^"\\]|\\.)*")[ \t]*(?:#.*)?$/.exec(text);
@@ -61,7 +62,7 @@ window.PostTags = (() => {
 
       if (character === "," || character === "]") {
         if (started) {
-          const tag = readTag(value.slice(start, index));
+          const tag = readScalar(value.slice(start, index));
           if (tag === null) return null;
           tags.push(tag);
         } else if (character === ",") {
@@ -84,21 +85,37 @@ window.PostTags = (() => {
     if (value && !value.startsWith("#")) {
       if (lines.length) return null;
       if (value.startsWith("[")) return readInlineTags(value);
-      const tag = readTag(value);
+      const tag = readScalar(value);
       return tag === null ? null : [tag];
     }
 
     const tags = [];
     for (const line of lines) {
       const item = /^[ \t]*-[ \t]+(.+)$/.exec(line);
-      const tag = item ? readTag(item[1]) : null;
+      const tag = item ? readScalar(item[1]) : null;
       if (tag === null) return null;
       tags.push(tag);
     }
     return tags;
   }
 
-  // A rule at the top of a Markdown document remains content unless there is a tag field.
+  function normalizeGame(value) {
+    return value.trim().normalize("NFC");
+  }
+
+  function validGame(value) {
+    return value.length <= maxGameLength && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
+  }
+
+  function readGameField(field) {
+    if (field.lines.some((line) => !/^\s*(?:#.*)?$/.test(line))) return null;
+    const value = field.value.trim();
+    if (!value || value.startsWith("#")) return "";
+    const text = readScalar(value);
+    return text === null ? null : normalizeGame(text);
+  }
+
+  // A rule at the top remains Markdown content unless the header contains recognized metadata.
   function readFrontMatter(markdown) {
     const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(markdown);
     if (!opening) return null;
@@ -126,6 +143,9 @@ window.PostTags = (() => {
 
     const tags = [];
     let hasTagField = false;
+    const gameFields = [];
+    let game = "";
+    let malformedGame = false;
     for (const entry of fields) {
       if (entry.name === "tags" || entry.name === "labels") {
         hasTagField = true;
@@ -133,23 +153,30 @@ window.PostTags = (() => {
         if (values === null) return { malformed: true };
         tags.push(...values);
         notes.push(...entry.lines.filter((line) => /^\s*#/.test(line)));
+      } else if (entry.name === "game") {
+        gameFields.push(entry);
+        const value = readGameField(entry);
+        if (value === null) malformedGame = true;
+        else game = value;
       } else {
         notes.push(entry.heading, ...entry.lines);
       }
     }
-    if (!hasTagField) return null;
+    if (!hasTagField && !gameFields.length) return null;
     const body = rest.slice(closing.index + closing[0].length).replace(/^\r?\n/, "");
-    return { body, tags, notes };
+    return { body, tags, notes, game, gameFields, hasTagField, malformedGame };
   }
 
   function parseFrontMatter(markdown) {
     const body = typeof markdown === "string" ? markdown : "";
     const header = readFrontMatter(body);
-    if (!header || header.malformed) return { body, tags: [] };
-    return { body: header.body, tags: uniqueTags(header.tags) };
+    if (!header || header.malformed) return { body, tags: [], game: "" };
+    const validName = !header.malformedGame && validGame(header.game);
+    if (!validName && !header.hasTagField) return { body, tags: [], game: "" };
+    return { body: header.body, tags: uniqueTags(header.tags), game: validName ? header.game : "" };
   }
 
-  function formatIssueBody(markdown, selectedTags, customTags) {
+  function formatIssueBody(markdown, selectedTags, customTags, game = "") {
     const header = readFrontMatter(markdown);
     if (header?.malformed) {
       throw new Error("Markdown 头部标签格式不正确。请用 tags: [标签一, 标签二] 或 Markdown 头部列表格式。");
@@ -163,9 +190,21 @@ window.PostTags = (() => {
     }
     const tags = uniqueTags(candidates);
     if (tags.length > maxTags) throw new Error(`每个帖子最多使用 ${maxTags} 个标签。`);
-    if (!supplied.length && (!header || tags.length === header.tags.length)) return markdown;
+    const suppliedGame = normalizeGame(game);
+    if (!validGame(suppliedGame)) {
+      throw new Error(`相关游戏请填写一行文字，最多 ${maxGameLength} 个字符。`);
+    }
+    if (!supplied.length && !suppliedGame && (!header || tags.length === header.tags.length)) return markdown;
 
-    const headerLines = ["---", "tags:", ...tags.map((tag) => `  - ${JSON.stringify(tag)}`)];
+    const headerLines = ["---"];
+    if (tags.length || header?.hasTagField) {
+      headerLines.push("tags:", ...tags.map((tag) => `  - ${JSON.stringify(tag)}`));
+    }
+    if (suppliedGame) headerLines.push(`game: ${JSON.stringify(suppliedGame)}`);
+    for (const field of header?.gameFields ?? []) {
+      if (suppliedGame) headerLines.push(...field.lines.filter((line) => /^\s*#/.test(line)));
+      else headerLines.push(field.heading, ...field.lines);
+    }
     if (header) headerLines.push(...header.notes);
     headerLines.push("---");
     const body = header ? header.body : markdown;

@@ -7,11 +7,11 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f8f7fa">
   <title>OptiScalerNR 风格码社区</title>
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
   <script src="./config.js?v=5" defer></script>
   <script src="./markdown-it.min.js" defer></script>
-  <script src="./post-tags.js?v=1" defer></script>
-  <script src="./app.js?v=8" defer></script>
+  <script src="./post-tags.js?v=2" defer></script>
+  <script src="./app.js?v=9" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -82,6 +82,10 @@
             <div id="preset-tags" class="preset-tags"></div>
           </fieldset>
           <div class="form-field">
+            <label for="related-game">相关游戏 <span class="optional">选填</span></label>
+            <input id="related-game" class="control" type="text" maxlength="100" placeholder="如 赛博朋克 2077" aria-describedby="tag-error">
+          </div>
+          <div class="form-field">
             <label for="custom-tags">自定义标签 <span class="optional">选填</span></label>
             <input id="custom-tags" class="control" type="text" maxlength="400" placeholder="如 DLSS、锐化" aria-describedby="tag-input-help tag-error">
             <p id="tag-input-help" class="field-hint">多个标签用逗号或顿号分隔。</p>
@@ -92,9 +96,10 @@
             <textarea id="issue-body" class="control" rows="6" maxlength="65536" placeholder="分享你的风格码，或写下想讨论的问题"></textarea>
           </div>
           <details class="tag-guide">
-            <summary>Markdown 标签格式</summary>
-            <p>也可以在正文开头声明标签。</p>
+            <summary>Markdown 头部格式</summary>
+            <p>也可以在正文开头填写相关游戏和标签。</p>
             <pre>---
+game: "赛博朋克 2077"
 tags: ["风格码分享", "DLSS"]
 ---</pre>
           </details>
