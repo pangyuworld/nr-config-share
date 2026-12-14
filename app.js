@@ -9,11 +9,14 @@ const elements = Object.fromEntries([
 
 const apiOrigin = "https://api.github.com";
 const apiVersion = "2026-03-10";
+const pageSize = 20;
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
+const syncTimeFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 const renderedIssues = new Set();
 const target = resolveRepository();
 let credential = "";
 let listRequest;
+let publicSnapshot;
 let verification;
 let nextPage = 1;
 let posting = false;
@@ -144,7 +147,46 @@ function renderIssue(issue) {
   return card;
 }
 
-async function loadIssues(reset = true) {
+async function readPublicSnapshot(signal, refresh) {
+  if (!refresh && publicSnapshot) return publicSnapshot;
+
+  const url = `https://raw.githubusercontent.com/${target.slug}/refs/heads/issue-data/issues.json`;
+  try {
+    const response = await fetch(url, { signal, credentials: "omit", redirect: "error", cache: refresh ? "no-cache" : "default" });
+    if (!response.ok) return publicSnapshot;
+
+    const snapshot = await response.json();
+    const syncedAt = new Date(snapshot.synced_at);
+    if (snapshot.repository?.toLowerCase() !== target.slug.toLowerCase()
+        || !Array.isArray(snapshot.issues) || !snapshot.issues.every((issue) => Number.isSafeInteger(issue?.number))
+        || Number.isNaN(syncedAt.getTime())) {
+      return publicSnapshot;
+    }
+
+    if (signal.aborted) return publicSnapshot;
+    publicSnapshot = { issues: snapshot.issues, syncedAt };
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+  }
+  return publicSnapshot;
+}
+
+async function getIssuePage(state, page, signal, refresh) {
+  if (!credential && window.ISSUES_CONFIG?.publicSnapshot) {
+    const snapshot = await readPublicSnapshot(signal, refresh);
+    if (snapshot) {
+      const issues = state === "all" ? snapshot.issues : snapshot.issues.filter((issue) => issue.state === state);
+      const offset = (page - 1) * pageSize;
+      return { data: issues.slice(offset, offset + pageSize), hasMore: offset + pageSize < issues.length, syncedAt: snapshot.syncedAt };
+    }
+  }
+
+  const params = new URLSearchParams({ state, per_page: String(pageSize), page: String(page) });
+  const { data, link } = await request(`${target.issues}?${params}`, { signal });
+  return { data, hasMore: /;\s*rel="next"/.test(link) };
+}
+
+async function loadIssues(reset = true, refresh = false) {
   if (!target) return;
   if (reset) {
     listRequest?.abort();
@@ -162,8 +204,7 @@ async function loadIssues(reset = true) {
   setStatus("list-status", "正在加载 Issue…");
 
   try {
-    const params = new URLSearchParams({ state: elements["state-filter"].value, per_page: "20", page: String(nextPage) });
-    const { data, link } = await request(`${target.issues}?${params}`, { signal: controller.signal });
+    const { data, hasMore, syncedAt } = await getIssuePage(elements["state-filter"].value, nextPage, controller.signal, refresh);
     if (controller.signal.aborted) return;
 
     const cards = document.createDocumentFragment();
@@ -173,13 +214,17 @@ async function loadIssues(reset = true) {
       cards.append(renderIssue(issue));
     }
     elements["issue-list"].append(cards);
-    nextPage = /;\s*rel="next"/.test(link) ? nextPage + 1 : 0;
+    nextPage = hasMore ? nextPage + 1 : 0;
     elements["load-more"].hidden = nextPage === 0;
     const emptyMessage = nextPage ? "暂未加载到匹配的 Issue，可以继续加载。" : "当前筛选下没有 Issue。";
-    setStatus("list-status", renderedIssues.size ? "" : emptyMessage);
+    const messages = [];
+    if (!renderedIssues.size) messages.push(emptyMessage);
+    if (syncedAt) messages.push(`列表更新于 ${syncTimeFormat.format(syncedAt)}`);
+    setStatus("list-status", messages.join(" "));
   } catch (error) {
     if (controller.signal.aborted) return;
-    setStatus("list-status", error.message, true);
+    const status = setStatus("list-status", `${error.message} `, true);
+    status.append(makeLink("issue-link", "在 GitHub 查看 Issues", `${target.web}/issues`));
     elements["load-more"].hidden = reset;
   } finally {
     if (listRequest === controller) {
@@ -304,7 +349,7 @@ elements["token-clear"].addEventListener("click", () => {
   elements["token-panel"].close();
 });
 elements["state-filter"].addEventListener("change", () => loadIssues());
-elements.reload.addEventListener("click", () => loadIssues());
+elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
 elements["compose-form"].addEventListener("submit", submitIssue);

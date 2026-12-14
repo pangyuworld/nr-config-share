@@ -1,0 +1,60 @@
+name: Sync public issues
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [opened, edited, deleted, transferred, closed, reopened, labeled, unlabeled]
+  label:
+    types: [edited, deleted]
+  workflow_dispatch:
+
+concurrency:
+  group: public-issue-snapshot
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Read public issues
+        env:
+          ISSUES_TOKEN: ${{ secrets.ISSUES_READ_TOKEN || github.token }}
+          REPO_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/sync_issues.py "$RUNNER_TEMP/issue-snapshot.json"
+
+      - name: Update the public issue-data branch
+        run: |
+          set -euo pipefail
+          branch=refs/heads/issue-data
+          existing_ref=$(git ls-remote origin "$branch")
+          if [[ -n "$existing_ref" ]]; then
+            git fetch --no-tags origin "$branch"
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan issue-data
+          fi
+
+          if [[ -f issues.json ]] && python3 -c '
+          import json, sys
+          with open("issues.json", encoding="utf-8") as current, open(sys.argv[1], encoding="utf-8") as pending:
+              old, new = json.load(current), json.load(pending)
+          old.pop("synced_at", None)
+          new.pop("synced_at", None)
+          sys.exit(old != new)
+          ' "$RUNNER_TEMP/issue-snapshot.json"; then
+            echo 'Public Issue data is already up to date.'
+            exit 0
+          fi
+
+          cp "$RUNNER_TEMP/issue-snapshot.json" issues.json
+          git add -- issues.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Update public Issue data'
+          git push origin "HEAD:$branch"
