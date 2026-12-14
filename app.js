@@ -58,14 +58,15 @@ function resolveAuthBase() {
   const config = window.ISSUES_CONFIG ?? {};
   let base = config.authApi;
   if (!base && config.authPreviewApi) {
+    const preview = new URLSearchParams(location.search).get("auth-preview");
+    if (preview === "1") base = config.authPreviewApi;
     try {
-      const preview = new URLSearchParams(location.search).get("auth-preview");
       const key = `${authStorage}:preview`;
       if (preview === "1") sessionStorage.setItem(key, "1");
       if (preview === "0") sessionStorage.removeItem(key);
       if (sessionStorage.getItem(key) === "1") base = config.authPreviewApi;
     } catch {
-      // The preview requires same-tab storage for the OAuth return.
+      // Keep an explicitly opened preview visible so login can explain the storage requirement.
     }
   }
   try {
@@ -347,13 +348,21 @@ function updateAuthControls() {
   elements["github-logout"].disabled = posting;
   elements["github-auth-status"].hidden = !enabled || !githubSession;
   setStatus("github-auth-status", githubSession ? `已登录 ${githubSession.login}` : "");
-  elements["token-status"].hidden = enabled && !credential;
-  elements["submit-issue"].textContent = enabled && !githubSession && !credential ? "登录后提交" : "提交 Issue";
+  elements["token-status"].hidden = !credential;
 
-  let help = "站内提交需要在「令牌设置」中填写令牌。";
-  if (enabled && githubSession) help = `将以 ${githubSession.login} 的 GitHub 身份提交。`;
-  if (enabled && !githubSession && !credential) help = "用 GitHub 登录后即可在本站提交。";
+  const useGitHubForm = !enabled && !credential;
+  let submitLabel = "提交 Issue";
+  let help = "";
+  if (useGitHubForm) submitLabel = "到 GitHub 提交";
+  if (enabled && !githubSession && !credential) {
+    submitLabel = "登录后提交";
+    help = "用 GitHub 登录后即可在本站提交。";
+  }
+  if (githubSession) help = `将以 ${githubSession.login} 的 GitHub 身份提交。`;
+  elements["submit-issue"].textContent = submitLabel;
+  elements["github-submit"].hidden = useGitHubForm;
   elements["compose-help"].textContent = help;
+  elements["compose-help"].hidden = !help;
 }
 
 function clearGitHubSession() {
@@ -503,10 +512,8 @@ function readDraft() {
   return { title: title.value.trim(), body: elements["issue-body"].value };
 }
 
-function openGitHub() {
-  if (!target || posting) return;
-  const draft = readDraft();
-  if (!draft) return;
+function openGitHub(draft = readDraft()) {
+  if (!target || posting || !draft) return;
 
   const url = new URL(`${target.web}/issues/new`);
   url.searchParams.set("title", draft.title);
@@ -540,7 +547,7 @@ async function submitIssue(event) {
   if (!githubSession && !credential) {
     setStatus("submit-status", "");
     if (authBase) startGitHubLogin();
-    else elements["token-panel"].showModal();
+    else openGitHub(draft);
     return;
   }
 
@@ -589,7 +596,7 @@ elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
 elements["compose-form"].addEventListener("submit", submitIssue);
-elements["github-submit"].addEventListener("click", openGitHub);
+elements["github-submit"].addEventListener("click", () => openGitHub());
 
 if (target) {
   elements["repo-name"].textContent = target.slug;

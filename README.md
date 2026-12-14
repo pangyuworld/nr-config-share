@@ -2,7 +2,7 @@
 
 ## GitHub Issues 页面
 
-在 GitHub Pages 上浏览仓库的 Issue，按状态筛选，展开条目查看 Markdown 正文。访客可以在页面中填写标题和正文，使用自己的 GitHub 令牌直接提交，或前往 GitHub 确认创建。站点由静态文件组成，可以直接发布。
+在 GitHub Pages 上浏览仓库的 Issue，按状态筛选，展开条目查看 Markdown 正文。普通入口的访客可以填写标题和正文，再点「到 GitHub 提交」确认创建。个人令牌可用于站内提交，也可以从登录测试入口使用 GitHub 账号。站点由静态文件组成，可以直接发布。
 
 ### 配置目标仓库
 
@@ -33,7 +33,7 @@ window.ISSUES_CONFIG = {
 
 ### 让访客用 GitHub 登录后站内提交
 
-注册一个 GitHub App 并部署授权 Worker 后，访客可以用自己的 GitHub 账号授权并回到页面提交。安装和启用步骤见 [GitHub 登录部署说明](.github/issue-auth/README.md)。
+注册一个 GitHub App 并部署 CloudBase 授权服务后，访客可以用自己的 GitHub 账号授权并回到页面提交。安装和启用步骤见 [GitHub 登录部署说明](.github/issue-auth/README.md)。
 
 ### 部署到 GitHub Pages
 
