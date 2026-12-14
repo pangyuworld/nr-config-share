@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>GitHub Issues</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./config.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <div class="header-repo">
+        <span class="site-name">GitHub Issues</span>
+        <span id="repo-name" class="repo-name">仓库</span>
+        <a id="repo-link" class="repo-link" target="_blank" rel="noopener noreferrer" hidden>打开仓库<span aria-hidden="true"> ↗</span></a>
+      </div>
+      <div class="header-account">
+        <span id="token-status" class="token-status" role="status">未设置令牌</span>
+        <button id="token-toggle" class="button" type="button" aria-haspopup="dialog" aria-controls="token-panel">令牌设置</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="board" class="shell board">
+    <section class="issues-section" aria-labelledby="issues-heading">
+      <header class="section-header">
+        <h1 id="issues-heading">Issues</h1>
+        <div class="filters">
+          <label for="state-filter" class="visually-hidden">按状态筛选</label>
+          <select id="state-filter" class="control">
+            <option value="open">开放</option>
+            <option value="closed">已关闭</option>
+            <option value="all">全部状态</option>
+          </select>
+          <button id="reload" class="button" type="button">刷新</button>
+        </div>
+      </header>
+      <div id="issue-list" class="issue-list"></div>
+      <p id="list-status" class="feedback list-status" role="status">正在加载 Issue…</p>
+      <button id="load-more" class="button load-more" type="button" hidden>加载更多</button>
+    </section>
+
+    <section class="compose-section" aria-labelledby="compose-heading">
+      <h2 id="compose-heading">新建 Issue</h2>
+      <form id="compose-form">
+        <div class="form-field">
+          <label for="issue-title">标题</label>
+          <input id="issue-title" class="control" type="text" maxlength="256" required>
+        </div>
+        <div class="form-field">
+          <label for="issue-body">正文</label>
+          <textarea id="issue-body" class="control" rows="7" maxlength="65536" placeholder="支持 Markdown"></textarea>
+        </div>
+        <p class="field-hint">站内提交需要在「令牌设置」中填写令牌。</p>
+        <div class="compose-actions">
+          <button id="submit-issue" class="button button-primary" type="submit" disabled>提交 Issue</button>
+          <button id="github-submit" class="button button-link" type="button" disabled>到 GitHub 提交<span aria-hidden="true"> ↗</span></button>
+        </div>
+        <p id="submit-status" class="feedback" role="status"></p>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="token-panel" aria-labelledby="token-heading" aria-describedby="token-help">
+    <div class="dialog-header">
+      <h2 id="token-heading">GitHub 令牌设置</h2>
+      <button id="token-close" class="button button-link" type="button">关闭</button>
+    </div>
+    <p id="token-help" class="field-hint">使用对目标仓库有权限的个人访问令牌。创建 Issue 需要 Issues 的读写权限。令牌只保留在当前页面中，刷新后清除。</p>
+    <form id="token-form">
+      <div class="form-field">
+        <label for="token-input">个人访问令牌</label>
+        <input id="token-input" class="control" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+      </div>
+      <div class="dialog-actions">
+        <button id="token-save" class="button button-primary" type="submit">使用令牌</button>
+        <button id="token-clear" class="button" type="button">清除令牌</button>
+      </div>
+      <p id="token-message" class="feedback" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>
