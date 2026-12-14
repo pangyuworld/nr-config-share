@@ -1,6 +1,6 @@
 # GitHub Pages 站内 Issue 提交
 
-GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 创建 Issue 或回复开放的 Issue。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
+GitHub Pages 负责界面和 OAuth 回调。腾讯云香港 Web 函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 创建 Issue 或回复开放的 Issue。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
 
 ## GitHub App
 
@@ -9,13 +9,17 @@ GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换�
 3. 只额外授予仓库权限 **Issues → Read and write**。选择 **Any account**，让仓库外的访客也能授权。[注册 GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 4. 打开 **Install App**，在仓库所有者账号中选择 **Only select repositories**，仅安装到 `nr-config-share`。在 **General** 页记录 **Client ID** 并生成 **Client secret**。[安装 GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app)
 
-## CloudBase HTTP 云函数
+## 部署云函数
+
+香港 SCF 的 `nr-config-issue-auth-hk` 使用 **Web 函数**、Node.js 20.19、256 MB 内存和 50 秒执行时限。上传包含 `scf_bootstrap`、`server.mjs` 和 `service.mjs` 的 ZIP，启动脚本运行 `node server.mjs`，监听 `9000`。函数 URL 开启公网访问，跨域响应和 GitHub 会话由服务代码校验。[腾讯云 Web 函数](https://cloud.tencent.com/document/product/583/56125) · [创建函数 URL](https://cloud.tencent.com/document/product/583/100227)
+
+上海备用服务使用 CloudBase。
 
 在 `cloud1` 环境创建 `nr-config-issue-auth`。用 Node.js 20.19 或兼容的较新运行时，类型选择 **HTTP 云函数**，监听 `9000`。入口是 `scf_bootstrap`，以 LF 换行保存并设置可执行权限。将 `scf_bootstrap`、`server.mjs` 和 `service.mjs` 放在上传 ZIP 的根目录。代码使用 Node.js 内置模块。每次调用 GitHub 的超时为 20 秒，函数执行超时设为 50 秒，为授权和追评各自的两次顺序调用留出余量。[HTTP 云函数部署](https://docs.cloudbase.net/cloud-function/develop/how-to-writing-functions-code) · [启动文件](https://docs.cloudbase.net/cloud-function/develop/scf-bootstrap)
 
 更新现有函数时，在 **函数代码 → 上传代码** 选择 ZIP，通过「部署」旁的下拉菜单选择「部署且不安装依赖」。
 
-函数环境变量如下。把密钥只保存到 CloudBase 函数配置。[CloudBase 环境变量](https://docs.cloudbase.net/cloud-function/v2/env-vars)
+函数环境变量如下。密钥保存在各自的函数配置，两个节点分别生成会话密钥。[CloudBase 环境变量](https://docs.cloudbase.net/cloud-function/v2/env-vars)
 
 | 变量 | 值 |
 | --- | --- |
@@ -33,12 +37,12 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 
 ## 网关与验证
 
-在 HTTP 网关添加 `/issue-auth` 路由指向函数。此路由让应用处理鉴权和 CORS。浏览器仅从 `https://pangyuworld.github.io` 调用该 API，Issue 写入由应用校验 GitHub 会话。不要修改其他业务路由。默认域名用于联调，正式使用建议绑定自定义 HTTPS 域名。[HTTP 网关路由](https://docs.cloudbase.net/service/access-cloud-function) · [默认域名限制](https://docs.cloudbase.net/service/alias)
+香港节点当前通过 SCF 默认函数 URL 提供服务。腾讯云控制台将默认公网 URL 标为测试用途，并指引正式服务绑定自定义 HTTPS 域名。上海节点通过 CloudBase HTTP 网关的 `/issue-auth` 路由转发给函数。[SCF 自定义域名](https://cloud.tencent.com/document/product/583/110861) · [CloudBase HTTP 网关路由](https://docs.cloudbase.net/service/access-cloud-function)
 
-用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。配置 `authPreviewApi` 后，[Pages 首页](https://pangyuworld.github.io/nr-config-share/) 会显示「站内提交测试中」。点击「提交 Issue」或「GitHub 登录」时才调用测试服务。登录后在同一标签页返回。
+用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。登录后在同一标签页返回。香港和上海对照入口只验证登录，各自使用独立的浏览器会话。[香港对照入口](https://pangyuworld.github.io/nr-config-share/?auth-region=hk) · [上海对照入口](https://pangyuworld.github.io/nr-config-share/?auth-region=sh-test)
 
 追评使用 `POST /issue-auth/issues/{编号}/comments`，与发帖复用同一个 GitHub App、HTTPS 路由和访客会话。更新 ZIP 后，可验证此路径的跨域预检以及未授权请求返回 `401`。GitHub App 现有的 Issues 读写权限覆盖追评。[创建 Issue 追评的 API 权限](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment)
 
-GitHub 拒绝换码或资料查询失败时，页面会提示具体阶段并显示故障编号。管理员可以用编号查询函数日志。日志记录失败阶段、错误类别和可用的上游 HTTP 状态。[GitHub 换码错误](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors)
+GitHub 拒绝换码或资料查询失败时，页面会提示具体阶段并显示故障编号。开启日志投递的节点可以按编号查询失败阶段、错误类别和可用的上游 HTTP 状态。香港节点当前关闭日志投递。[GitHub 换码错误](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors)
 
-正式启用 Pages 登录时，将 `config.js` 的 `authApi` 设置为带 `/issue-auth` 的正式 HTTPS 地址，将该地址的来源添加到 `index.html` 的 `connect-src`，再部署 Pages。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)
+默认节点由 `config.js` 的 `authApi` 决定。更换节点或域名时，使用带 `/issue-auth` 的 HTTPS 地址，把该地址的来源加入 `index.html` 的 `connect-src`，更新脚本版本后重新部署 Pages。换节点后需要重新登录。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)

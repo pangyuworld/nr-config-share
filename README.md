@@ -54,7 +54,7 @@ window.ISSUES_CONFIG = {
 
 ### 让访客用 GitHub 登录后站内提交
 
-注册一个 GitHub App 并部署 CloudBase 授权服务后，访客可以用自己的 GitHub 账号授权并回到页面提交。安装和启用步骤见 [GitHub 登录部署说明](.github/issue-auth/README.md)。
+访客可以用自己的 GitHub 账号授权并回到页面提交。社区使用腾讯云香港节点处理 GitHub 登录、发帖和追评。GitHub App 和授权服务的安装步骤见 [GitHub 登录部署说明](.github/issue-auth/README.md)。
 
 ### 部署到 GitHub Pages
 

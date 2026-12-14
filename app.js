@@ -742,8 +742,8 @@ function authMessage(code, comment = false) {
     case "oauth_code_invalid": return "GitHub 授权码已失效。请重新发起登录获取新的授权码。";
     case "oauth_configuration": return "GitHub 拒绝了网站的授权配置。请把故障编号发给管理员。";
     case "oauth_email_unverified": return "请先在 GitHub 验证主邮箱，然后重新登录。";
-    case "oauth_exchange_timeout": return `${authTestRegion === "hk" ? "香港登录节点" : "CloudBase"}等待 GitHub 换取登录令牌超时。请重新发起登录。`;
-    case "oauth_exchange_unavailable": return `${authTestRegion === "hk" ? "香港登录节点" : "CloudBase"}未能从 GitHub 换取登录令牌。请稍后重新登录。`;
+    case "oauth_exchange_timeout": return "登录服务等待 GitHub 换取登录令牌超时。请重新发起登录。";
+    case "oauth_exchange_unavailable": return "登录服务未能从 GitHub 换取登录令牌。请稍后重新登录。";
     case "oauth_profile_timeout": return "读取 GitHub 账号资料超时。请重新发起登录。";
     case "oauth_profile_unavailable": return "登录服务暂时无法读取 GitHub 账号资料。请稍后重新登录。";
     case "oauth_start_response": return "登录服务返回了无效的 GitHub 授权地址。请重新发起登录。";
@@ -789,7 +789,7 @@ async function initializeAuth() {
 
   const pending = readAuthStorage("pending");
   clearAuthStorage("pending");
-  if (pending?.base !== authBase || !state || pending.state !== state || typeof pending.verifier !== "string") {
+  if (!state || pending?.state !== state || typeof pending.verifier !== "string") {
     setLoginFeedback("请在发起 GitHub 登录的标签页完成授权。", true);
     return;
   }
@@ -799,6 +799,10 @@ async function initializeAuth() {
       && typeof comment.body === "string" && comment.body.length <= maxCommentLength) {
     commentDrafts.set(comment.number, comment.body);
     returningComment = { number: comment.number };
+  }
+  if (pending.base !== authBase) {
+    setLoginFeedback("登录服务地址已更新。请重新发起 GitHub 登录。", true);
+    return;
   }
   if (providerError || !code) {
     setLoginFeedback(providerError === "access_denied" ? authMessage(providerError) : "GitHub 未返回有效的授权码。请重新发起登录。", true);

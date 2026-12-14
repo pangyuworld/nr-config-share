@@ -5,8 +5,8 @@ window.ISSUES_CONFIG = {
   // 优先读取仓库 issue-data 分支中的公开 Issue 列表。
   publicSnapshot: true,
   // 授权 API 的完整 HTTPS 地址，可包含路径前缀。启用时将其来源加入 index.html 的 connect-src。
-  authApi: "",
-  // CloudBase 默认域名仅供站内提交流程测试。访客点击提交或登录时才调用。
+  authApi: "https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com/issue-auth",
+  // 上海 CloudBase 的授权地址。正常页面优先使用 authApi，上海对照入口使用此地址。
   authPreviewApi: "https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com/issue-auth",
   // 通过 ?auth-region=hk 选用香港登录测试服务。
   authHongKongApi: "https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com/issue-auth",
