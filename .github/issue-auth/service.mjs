@@ -9,6 +9,15 @@ const maxSessionSeconds = 28_800;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const verifierPattern = /^[A-Za-z0-9_-]{43}$/;
+const oauthProviderErrors = new Map([
+  ["bad_verification_code", ["oauth_code_invalid", 401]],
+  ["incorrect_code_verifier", ["oauth_state_invalid", 401]],
+  ["incorrect_client_credentials", ["oauth_configuration", 503]],
+  ["redirect_uri_mismatch", ["oauth_configuration", 503]],
+  ["unverified_user_email", ["oauth_email_unverified", 403]],
+  ["access_denied", ["access_denied", 403]],
+  ["rate_limit_exceeded", ["rate_limited", 429]],
+]);
 
 export default {
   async fetch(request, env) {
@@ -59,7 +68,9 @@ export default {
 async function startLogin(request, env, pages, origin, key) {
   const body = await readJson(request, 1024);
   const challenge = body?.challenge;
-  if (typeof challenge !== "string" || !verifierPattern.test(challenge)) return json({ error: "login_failed" }, 400, origin);
+  if (typeof challenge !== "string" || !verifierPattern.test(challenge)) {
+    return json({ error: "oauth_request_invalid" }, 400, origin);
+  }
 
   const verifier = randomString(32);
   const state = await seal(key, "state", { verifier, challenge, exp: secondsNow() + 600 });
@@ -75,13 +86,17 @@ async function startLogin(request, env, pages, origin, key) {
 
 async function finishLogin(request, env, pages, repository, origin, key) {
   const body = await readJson(request, 8192);
-  if (typeof body?.code !== "string" || !/^[A-Za-z0-9_-]{1,1024}$/.test(body.code)
+  if (typeof body?.code !== "string" || !body.code || body.code.length > 1024 || /[^\x21-\x7e]/.test(body.code)
       || typeof body.verifier !== "string" || !verifierPattern.test(body.verifier)) {
-    return json({ error: "login_failed" }, 400, origin);
+    return json({ error: "oauth_request_invalid" }, 400, origin);
   }
   const state = await unseal(key, "state", body.state);
-  if (!state || state.challenge !== await digest(body.verifier)) return json({ error: "login_failed" }, 401, origin);
+  if (!state || state.challenge !== await digest(body.verifier)) return json({ error: "oauth_state_invalid" }, 401, origin);
 
+  let stage = "exchange";
+  let signal;
+  let upstreamStatus;
+  const fail = (error, status) => oauthFailure(stage, error, status, origin, upstreamStatus);
   try {
     const parameters = new URLSearchParams({
       client_id: env.GITHUB_CLIENT_ID,
@@ -93,36 +108,74 @@ async function finishLogin(request, env, pages, repository, origin, key) {
     const repositoryId = env.GITHUB_REPOSITORY_ID ?? (repository === defaultRepository ? defaultRepositoryId : "");
     if (/^\d+$/.test(repositoryId)) parameters.set("repository_id", repositoryId);
     const exchangeStartedAt = secondsNow();
+    signal = AbortSignal.timeout(githubTimeoutMs);
     const tokenResponse = await fetch(`${github}/login/oauth/access_token`, {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(githubTimeoutMs),
+      signal,
       headers: { Accept: "application/json" },
       body: parameters,
     });
-    if (!tokenResponse.ok) return json({ error: "login_failed" }, 502, origin);
-    const token = await tokenResponse.json();
-    if (typeof token.access_token !== "string" || !token.access_token) {
-      return json({ error: "login_failed" }, 401, origin);
+    upstreamStatus = tokenResponse.status;
+    if (!tokenResponse.ok && oauthRateLimited(tokenResponse)) return fail("rate_limited", 429);
+    const token = await readOAuthResponse(tokenResponse);
+    const providerError = oauthProviderErrors.get(token?.error);
+    if (providerError) return fail(...providerError);
+    if (!tokenResponse.ok || token?.error || typeof token?.access_token !== "string" || !token.access_token) {
+      return fail("oauth_exchange_unavailable", 502);
     }
     const lifetime = token.expires_in === undefined ? maxSessionSeconds : Math.floor(Number(token.expires_in));
-    if (!Number.isFinite(lifetime) || lifetime <= 0) return json({ error: "login_failed" }, 502, origin);
+    if (!Number.isFinite(lifetime) || lifetime <= 0) return fail("oauth_exchange_unavailable", 502);
     const expiresAt = exchangeStartedAt + Math.min(maxSessionSeconds, lifetime);
-    if (expiresAt <= secondsNow()) return json({ error: "login_failed" }, 502, origin);
+    if (expiresAt <= secondsNow()) return fail("oauth_exchange_unavailable", 502);
 
-    const profileResponse = await githubRequest("/user", token.access_token);
-    if (!profileResponse.ok) return json({ error: "login_failed" }, 502, origin);
-    const profile = await profileResponse.json();
-    if (typeof profile.login !== "string" || !profile.login) {
-      return json({ error: "login_failed" }, 502, origin);
+    stage = "profile";
+    upstreamStatus = undefined;
+    signal = AbortSignal.timeout(githubTimeoutMs);
+    const profileResponse = await githubRequest("/user", token.access_token, undefined, signal);
+    upstreamStatus = profileResponse.status;
+    if (!profileResponse.ok && oauthRateLimited(profileResponse)) return fail("rate_limited", 429);
+    if (!profileResponse.ok) return fail("oauth_profile_unavailable", 502);
+    const profile = await readOAuthResponse(profileResponse);
+    if (typeof profile?.login !== "string" || !profile.login || expiresAt <= secondsNow()) {
+      return fail("oauth_profile_unavailable", 502);
     }
 
-    if (expiresAt <= secondsNow()) return json({ error: "login_failed" }, 502, origin);
+    stage = "session";
+    upstreamStatus = undefined;
+    signal = undefined;
     const session = await seal(key, "session", { token: token.access_token, exp: expiresAt });
     return json({ session, login: profile.login, expires_at: expiresAt }, 200, origin);
-  } catch {
-    return json({ error: "login_failed" }, 502, origin);
+  } catch (error) {
+    const timedOut = error?.name === "TimeoutError" || signal?.reason?.name === "TimeoutError";
+    if (stage === "exchange") {
+      return fail(timedOut ? "oauth_exchange_timeout" : "oauth_exchange_unavailable", timedOut ? 504 : 502);
+    }
+    if (stage === "profile") {
+      return fail(timedOut ? "oauth_profile_timeout" : "oauth_profile_unavailable", timedOut ? 504 : 502);
+    }
+    return fail("oauth_configuration", 503);
   }
+}
+
+function oauthRateLimited(response) {
+  return response.status === 429 || (response.status === 403
+    && (response.headers.get("X-RateLimit-Remaining") === "0" || response.headers.has("Retry-After")));
+}
+
+async function readOAuthResponse(response) {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
+function oauthFailure(stage, error, status, origin, upstreamStatus) {
+  const reference = crypto.randomUUID();
+  console.warn("issue-auth OAuth failure", JSON.stringify({ reference, stage, error, upstreamStatus }));
+  return json({ error, reference }, status, origin);
 }
 
 function readSession(request, key) {
@@ -209,7 +262,7 @@ async function submitComment(request, repository, issueNumber, origin, key) {
   }
 }
 
-function githubRequest(path, token, body) {
+function githubRequest(path, token, body, signal = AbortSignal.timeout(githubTimeoutMs)) {
   const headers = {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${token}`,
@@ -220,7 +273,7 @@ function githubRequest(path, token, body) {
   return fetch(`${githubApi}${path}`, {
     method: body ? "POST" : "GET",
     redirect: "error",
-    signal: AbortSignal.timeout(githubTimeoutMs),
+    signal,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });

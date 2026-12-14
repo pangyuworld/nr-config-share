@@ -39,4 +39,6 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 
 追评使用 `POST /issue-auth/issues/{编号}/comments`，与发帖复用同一个 GitHub App、HTTPS 路由和访客会话。更新 ZIP 后，可验证此路径的跨域预检以及未授权请求返回 `401`。GitHub App 现有的 Issues 读写权限覆盖追评。[创建 Issue 追评的 API 权限](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment)
 
+GitHub 拒绝换码或资料查询失败时，页面会提示具体阶段并显示故障编号。管理员可以用编号查询函数日志。日志记录失败阶段、错误类别和可用的上游 HTTP 状态。[GitHub 换码错误](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors)
+
 正式启用 Pages 登录时，将 `config.js` 的 `authApi` 设置为带 `/issue-auth` 的正式 HTTPS 地址，将该地址的来源添加到 `index.html` 的 `connect-src`，再部署 Pages。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)

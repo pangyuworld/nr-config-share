@@ -647,14 +647,14 @@ async function startGitHubLogin(commentNumber) {
     try {
       authorizeUrl = new URL(data?.authorize_url);
     } catch {
-      throw new Error(authMessage("login_failed"));
+      throw new Error(authMessage("oauth_start_response"));
     }
     const state = data?.state;
     const urlStates = authorizeUrl.searchParams.getAll("state");
     if (authorizeUrl.origin !== "https://github.com" || authorizeUrl.pathname !== "/login/oauth/authorize"
         || authorizeUrl.username || authorizeUrl.password || authorizeUrl.hash
         || typeof state !== "string" || !state.trim() || urlStates.length !== 1 || urlStates[0] !== state) {
-      throw new Error(authMessage("login_failed"));
+      throw new Error(authMessage("oauth_start_response"));
     }
     const draft = captureDraft();
     const comment = commentNumber ? { number: commentNumber, body: commentDrafts.get(commentNumber) ?? "" } : undefined;
@@ -678,6 +678,7 @@ async function requestAuth(path, body, session) {
   const headers = { "Content-Type": "application/json" };
   if (session) headers.Authorization = `Bearer ${session}`;
   const comment = path.startsWith("/issues/");
+  const login = path.startsWith("/auth/");
 
   let response;
   try {
@@ -696,8 +697,15 @@ async function requestAuth(path, body, session) {
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && session) clearGitHubSession();
-    throw new Error(authMessage(response.status === 401 && session ? "auth_required" : data?.error, comment));
+    const expiredSession = response.status === 401 && session;
+    if (expiredSession) clearGitHubSession();
+    const error = expiredSession ? "auth_required" : data?.error;
+    const reference = data?.reference;
+    const detail = typeof reference === "string" && /^[A-Za-z0-9-]{8,36}$/.test(reference) ? `（故障编号 ${reference}）` : "";
+    if (login && (!error || error === "not_found" || error === "login_failed" || error === "upstream_error")) {
+      throw new Error(`GitHub ${path === "/auth/start" ? "登录启动" : "授权回调"}失败（HTTP ${response.status}）。请重新发起登录。${detail}`);
+    }
+    throw new Error(authMessage(error, comment) + detail);
   }
   return data;
 }
@@ -707,13 +715,24 @@ function authMessage(code, comment = false) {
     case "not_configured": return "站内提交暂不可用，GitHub 登录服务尚未配置。";
     case "auth_required": return "GitHub 登录已过期。请重新登录后提交。";
     case "access_denied": return "GitHub 授权未完成。请重新登录后提交。";
+    case "oauth_request_invalid": return "GitHub 登录请求无效。请刷新页面后重新登录。";
+    case "oauth_state_invalid": return "GitHub 登录请求已失效。请在同一个标签页重新发起登录。";
+    case "oauth_code_invalid": return "GitHub 授权码已失效。请重新发起登录获取新的授权码。";
+    case "oauth_configuration": return "GitHub 拒绝了网站的授权配置。请把故障编号发给管理员。";
+    case "oauth_email_unverified": return "请先在 GitHub 验证主邮箱，然后重新登录。";
+    case "oauth_exchange_timeout": return "CloudBase 等待 GitHub 换取登录令牌超时。请重新发起登录。";
+    case "oauth_exchange_unavailable": return "CloudBase 未能从 GitHub 换取登录令牌。请稍后重新登录。";
+    case "oauth_profile_timeout": return "读取 GitHub 账号资料超时。请重新发起登录。";
+    case "oauth_profile_unavailable": return "登录服务暂时无法读取 GitHub 账号资料。请稍后重新登录。";
+    case "oauth_start_response": return "登录服务返回了无效的 GitHub 授权地址。请重新发起登录。";
+    case "oauth_session_invalid": return "授权返回后，本站未能建立登录会话。请重新发起登录。";
     case "invalid_issue": return "GitHub 未接受这条 Issue。请检查标题和正文。";
     case "invalid_comment": return "GitHub 未接受这条追评。请检查内容后重试。";
     case "issue_unavailable": return "原帖已关闭或暂不可访问。";
     case "repository_unavailable": return comment ? "GitHub 拒绝了这条追评。请查看原帖是否允许回复。" : "当前仓库无法通过此站点提交 Issue。";
     case "rate_limited": return "GitHub 请求过于频繁。请稍后再试。";
     case "upstream_error": return comment ? "GitHub 暂时无法处理追评。请先检查是否已发布，再重试。" : "GitHub 暂时无法处理请求。请检查是否已创建，再重试。";
-    default: return "GitHub 登录或提交未完成。请重试。";
+    default: return comment ? "追评提交失败。请稍后重试。" : "Issue 提交失败。请稍后重试。";
   }
 }
 
@@ -759,7 +778,7 @@ async function initializeAuth() {
     returningComment = { number: comment.number };
   }
   if (providerError || !code) {
-    setLoginFeedback(authMessage(providerError), true);
+    setLoginFeedback(providerError === "access_denied" ? authMessage(providerError) : "GitHub 未返回有效的授权码。请重新发起登录。", true);
     return;
   }
 
@@ -769,7 +788,7 @@ async function initializeAuth() {
   try {
     const data = await requestAuth("/auth/session", { code, state, verifier: pending.verifier });
     const entry = { base: authBase, session: data?.session, login: data?.login, expires_at: data?.expires_at };
-    if (!activeSession(entry)) throw new Error(authMessage("login_failed"));
+    if (!activeSession(entry)) throw new Error(authMessage("oauth_session_invalid"));
     githubSession = entry;
     try {
       sessionStorage.setItem(`${authStorage}:session`, JSON.stringify(entry));
