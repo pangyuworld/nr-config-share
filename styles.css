@@ -53,7 +53,7 @@ a:hover { color: var(--green); }
 .header-inner { min-height: 70px; justify-content: space-between; gap: 18px; }
 .header-repo, .header-account { gap: 14px; flex-wrap: wrap; }
 .header-repo { min-width: 0; }
-.header-account { flex: 0 0 auto; }
+.header-account { justify-content: flex-end; }
 .site-name { font-weight: 750; letter-spacing: -0.015em; white-space: nowrap; }
 
 .repo-name, .repo-link, .token-status {
@@ -65,6 +65,7 @@ a:hover { color: var(--green); }
 .repo-name { border-left: 1px solid var(--border); padding-left: 14px; }
 .repo-link { white-space: nowrap; }
 .token-status { max-width: 14rem; }
+#github-auth-status:not(:empty) { color: var(--green-dark); }
 
 .board {
   display: grid;

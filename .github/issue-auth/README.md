@@ -1,0 +1,38 @@
+# GitHub Pages 站内 Issue 提交
+
+GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 创建 Issue。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
+
+## GitHub App
+
+1. 在 [GitHub App 注册页](https://github.com/settings/apps/new) 创建一个应用。**Homepage URL** 和 **Callback URL** 都填写 `https://pangyuworld.github.io/nr-config-share/`，包括末尾斜杠。
+2. 保留用户令牌过期设置。将 **Request user authorization (OAuth) during installation** 保持为未勾选，关闭 **Webhook → Active**。
+3. 只额外授予仓库权限 **Issues → Read and write**。选择 **Any account**，让仓库外的访客也能授权。[注册 GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+4. 打开 **Install App**，在仓库所有者账号中选择 **Only select repositories**，仅安装到 `nr-config-share`。在 **General** 页记录 **Client ID** 并生成 **Client secret**。[安装 GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app)
+
+## CloudBase HTTP 云函数
+
+在 `cloud1` 环境创建 `nr-config-issue-auth`。用 Node.js 20.19 或兼容的较新运行时，类型选择 **HTTP 云函数**，监听 `9000`。入口是 `scf_bootstrap`，以 LF 换行保存并设置可执行权限。将 `scf_bootstrap`、`server.mjs` 和 `service.mjs` 放在上传 ZIP 的根目录。代码使用 Node.js 内置模块，执行超时设为 25 秒以留出调用 GitHub 的时间。[HTTP 云函数部署](https://docs.cloudbase.net/cloud-function/develop/how-to-writing-functions-code) · [启动文件](https://docs.cloudbase.net/cloud-function/develop/scf-bootstrap)
+
+函数环境变量如下。把密钥只保存到 CloudBase 函数配置。[CloudBase 环境变量](https://docs.cloudbase.net/cloud-function/v2/env-vars)
+
+| 变量 | 值 |
+| --- | --- |
+| `GITHUB_CLIENT_ID` | GitHub App 的 Client ID |
+| `GITHUB_CLIENT_SECRET` | GitHub App 的 Client secret |
+| `SESSION_KEY` | 32 字节随机值的 Base64url 编码 |
+
+可在你自己的终端生成会话密钥。
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+需要将服务复制到其他项目时，可额外设置 `PAGES_URL`、`GITHUB_REPOSITORY` 和 `GITHUB_REPOSITORY_ID`。回调 URL 必须与 GitHub App 中填写的地址相同。`SESSION_KEY` 轮换后，访客需要重新授权。
+
+## 网关与验证
+
+在 HTTP 网关添加 `/issue-auth` 路由指向函数。此路由让应用处理鉴权和 CORS。浏览器仅从 `https://pangyuworld.github.io` 调用该 API，Issue 写入由应用校验 GitHub 会话。不要修改其他业务路由。默认域名用于联调，正式使用建议绑定自定义 HTTPS 域名。[HTTP 网关路由](https://docs.cloudbase.net/service/access-cloud-function) · [默认域名限制](https://docs.cloudbase.net/service/alias)
+
+用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。联调时用 `authPreviewApi`，同一标签页打开 [登录测试页](https://pangyuworld.github.io/nr-config-share/?auth-preview=1) 进入预览。用 `?auth-preview=0` 或关闭标签页退出。
+
+正式启用 Pages 登录时，将 `config.js` 的 `authApi` 设置为带 `/issue-auth` 的正式 HTTPS 地址，将该地址的来源添加到 `index.html` 的 `connect-src`，再部署 Pages。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)

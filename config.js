@@ -4,4 +4,8 @@ window.ISSUES_CONFIG = {
   repo: "nr-config-share",
   // 优先读取仓库 issue-data 分支中的公开 Issue 列表。
   publicSnapshot: true,
+  // 授权 API 的完整 HTTPS 地址，可包含路径前缀。启用时将其来源加入 index.html 的 connect-src。
+  authApi: "",
+  // CloudBase 默认域名用于联调，只在 ?auth-preview=1 开启的标签页使用。
+  authPreviewApi: "https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com/issue-auth",
 };

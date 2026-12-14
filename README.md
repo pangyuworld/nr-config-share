@@ -31,6 +31,10 @@ window.ISSUES_CONFIG = {
 
 `config.js` 和其他静态文件会随站点发布。供同步任务使用的令牌请放在 Actions Secrets。若访问者无法为该仓库创建细粒度令牌，可以使用表单中的 GitHub 跳转入口，由 GitHub 预填内容并确认创建。若仓库要求使用模板且预填链接无法打开，请从仓库的 **Issues → New issue** 选择模板。[细粒度令牌的适用范围](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations) · [GitHub 预填 Issue](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue#creating-an-issue-from-a-url-query)
 
+### 让访客用 GitHub 登录后站内提交
+
+注册一个 GitHub App 并部署授权 Worker 后，访客可以用自己的 GitHub 账号授权并回到页面提交。安装和启用步骤见 [GitHub 登录部署说明](.github/issue-auth/README.md)。
+
 ### 部署到 GitHub Pages
 
 1. 将 `index.html`、`styles.css`、`app.js`、`config.js` 和 `.nojekyll` 提交到 GitHub 仓库的 `main` 分支根目录。请保留 `.nojekyll` 文件名前的点。

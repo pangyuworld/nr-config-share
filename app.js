@@ -5,6 +5,7 @@ const elements = Object.fromEntries([
   "compose-form", "issue-title", "issue-body", "submit-issue", "github-submit", "submit-status",
   "token-toggle", "token-panel", "token-form", "token-input", "token-status", "token-message",
   "token-save", "token-clear", "token-close",
+  "github-login", "github-logout", "github-auth-status", "compose-help",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -13,7 +14,12 @@ const pageSize = 20;
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
 const syncTimeFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 const renderedIssues = new Set();
+const recentIssues = new Map();
 const target = resolveRepository();
+const authStorage = `issue-auth:${target?.slug}`;
+const authBase = resolveAuthBase();
+let githubSession;
+let authBusy = false;
 let credential = "";
 let listRequest;
 let publicSnapshot;
@@ -46,6 +52,30 @@ function makeRepository(owner, repo) {
   }
   const slug = `${owner}/${repo}`;
   return { slug, web: `https://github.com/${slug}`, issues: `/repos/${slug}/issues` };
+}
+
+function resolveAuthBase() {
+  const config = window.ISSUES_CONFIG ?? {};
+  let base = config.authApi;
+  if (!base && config.authPreviewApi) {
+    try {
+      const preview = new URLSearchParams(location.search).get("auth-preview");
+      const key = `${authStorage}:preview`;
+      if (preview === "1") sessionStorage.setItem(key, "1");
+      if (preview === "0") sessionStorage.removeItem(key);
+      if (sessionStorage.getItem(key) === "1") base = config.authPreviewApi;
+    } catch {
+      // The preview requires same-tab storage for the OAuth return.
+    }
+  }
+  try {
+    const url = new URL(base);
+    if (url.protocol === "https:" && !url.username && !url.password
+        && !url.search && !url.hash) return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    // The GitHub App can be enabled after deploying the authorization service.
+  }
+  return "";
 }
 
 async function request(path, { token = credential, signal, body } = {}) {
@@ -175,7 +205,9 @@ async function getIssuePage(state, page, signal, refresh) {
   if (!credential && window.ISSUES_CONFIG?.publicSnapshot) {
     const snapshot = await readPublicSnapshot(signal, refresh);
     if (snapshot) {
-      const issues = state === "all" ? snapshot.issues : snapshot.issues.filter((issue) => issue.state === state);
+      for (const issue of snapshot.issues) recentIssues.delete(issue.number);
+      const merged = [...Array.from(recentIssues.values()).reverse(), ...snapshot.issues];
+      const issues = state === "all" ? merged : merged.filter((issue) => issue.state === state);
       const offset = (page - 1) * pageSize;
       return { data: issues.slice(offset, offset + pageSize), hasMore: offset + pageSize < issues.length, syncedAt: snapshot.syncedAt };
     }
@@ -223,6 +255,12 @@ async function loadIssues(reset = true, refresh = false) {
     setStatus("list-status", messages.join(" "));
   } catch (error) {
     if (controller.signal.aborted) return;
+    if (reset && elements["state-filter"].value !== "closed") {
+      for (const issue of Array.from(recentIssues.values()).reverse()) {
+        renderedIssues.add(issue.number);
+        elements["issue-list"].append(renderIssue(issue));
+      }
+    }
     const status = setStatus("list-status", `${error.message} `, true);
     status.append(makeLink("issue-link", "在 GitHub 查看 Issues", `${target.web}/issues`));
     elements["load-more"].hidden = reset;
@@ -238,6 +276,7 @@ function setCredential(token, login) {
   credential = token;
   setStatus("token-status", login ? `已连接 ${login}` : "未设置令牌");
   elements["token-clear"].disabled = !token;
+  updateAuthControls();
   loadIssues();
 }
 
@@ -278,6 +317,185 @@ function clearTokenDraft() {
   setStatus("token-message", "");
 }
 
+function readAuthStorage(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(`${authStorage}:${key}`));
+  } catch {
+    return null;
+  }
+}
+
+function clearAuthStorage(key) {
+  try {
+    sessionStorage.removeItem(`${authStorage}:${key}`);
+  } catch {
+    // Storage can be disabled by the browser.
+  }
+}
+
+function activeSession(entry) {
+  return entry?.base === authBase && typeof entry.session === "string" && entry.session.length > 0
+    && typeof entry.login === "string" && entry.login.length > 0
+    && Number.isFinite(entry.expires_at) && entry.expires_at * 1000 > Date.now();
+}
+
+function updateAuthControls() {
+  const enabled = Boolean(authBase && target);
+  elements["github-login"].hidden = !enabled || Boolean(githubSession);
+  elements["github-login"].disabled = authBusy;
+  elements["github-logout"].hidden = !enabled || !githubSession;
+  elements["github-logout"].disabled = posting;
+  elements["github-auth-status"].hidden = !enabled || !githubSession;
+  setStatus("github-auth-status", githubSession ? `已登录 ${githubSession.login}` : "");
+  elements["token-status"].hidden = enabled && !credential;
+  elements["submit-issue"].textContent = enabled && !githubSession && !credential ? "登录后提交" : "提交 Issue";
+
+  let help = "站内提交需要在「令牌设置」中填写令牌。";
+  if (enabled && githubSession) help = `将以 ${githubSession.login} 的 GitHub 身份提交。`;
+  if (enabled && !githubSession && !credential) help = "用 GitHub 登录后即可在本站提交。";
+  elements["compose-help"].textContent = help;
+}
+
+function clearGitHubSession() {
+  githubSession = undefined;
+  clearAuthStorage("session");
+  updateAuthControls();
+}
+
+function base64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function startGitHubLogin() {
+  if (!authBase || !target || authBusy || posting) return;
+  authBusy = true;
+  updateAuthControls();
+
+  try {
+    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    const data = await requestAuth("/auth/start", { challenge: base64Url(new Uint8Array(digest)) });
+    let authorizeUrl;
+    try {
+      authorizeUrl = new URL(data?.authorize_url);
+    } catch {
+      throw new Error(authMessage("login_failed"));
+    }
+    const state = data?.state;
+    const urlStates = authorizeUrl.searchParams.getAll("state");
+    if (authorizeUrl.origin !== "https://github.com" || authorizeUrl.pathname !== "/login/oauth/authorize"
+        || authorizeUrl.username || authorizeUrl.password || authorizeUrl.hash
+        || typeof state !== "string" || !state.trim() || urlStates.length !== 1 || urlStates[0] !== state) {
+      throw new Error(authMessage("login_failed"));
+    }
+    const draft = { title: elements["issue-title"].value, body: elements["issue-body"].value };
+    try {
+      sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft }));
+    } catch {
+      throw new Error("无法保存登录状态。请允许此站点使用会话存储，或到 GitHub 提交。");
+    }
+    location.assign(authorizeUrl.href);
+  } catch (error) {
+    clearAuthStorage("pending");
+    authBusy = false;
+    updateAuthControls();
+    setStatus("submit-status", error.message, true);
+  }
+}
+
+async function requestAuth(path, body, session) {
+  const headers = { "Content-Type": "application/json" };
+  if (session) headers.Authorization = `Bearer ${session}`;
+
+  let response;
+  try {
+    response = await fetch(`${authBase}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error(path === "/issues" ? "暂时无法确认提交结果。请先到 GitHub 查看是否已创建，再重试。" : "无法连接 GitHub 登录服务。请稍后重试。");
+  }
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && session) clearGitHubSession();
+    throw new Error(authMessage(response.status === 401 && session ? "auth_required" : data?.error));
+  }
+  return data;
+}
+
+function authMessage(code) {
+  switch (code) {
+    case "not_configured": return "GitHub 登录服务尚未配置。你可以先到 GitHub 提交。";
+    case "auth_required": return "GitHub 登录已过期。请重新登录后提交。";
+    case "access_denied": return "GitHub 授权未完成。可再次登录，或到 GitHub 提交。";
+    case "invalid_issue": return "GitHub 未接受这条 Issue。请检查标题和正文。";
+    case "repository_unavailable": return "当前仓库无法通过此站点提交 Issue。请到 GitHub 提交。";
+    case "rate_limited": return "GitHub 请求过于频繁。请稍后再试。";
+    case "upstream_error": return "GitHub 暂时无法处理请求。请检查是否已创建，再重试。";
+    default: return "GitHub 登录或提交未完成。请重试，或到 GitHub 提交。";
+  }
+}
+
+async function initializeAuth() {
+  const callbackUrl = new URL(location.href);
+  const { searchParams } = callbackUrl;
+  const returned = searchParams.has("code") || (searchParams.has("state") && searchParams.has("error"));
+  const code = searchParams.get("code");
+  const state = searchParams.get("state");
+  const providerError = searchParams.get("error");
+  if (returned) {
+    for (const key of ["code", "state", "error", "error_description", "error_uri"]) searchParams.delete(key);
+    history.replaceState(null, "", callbackUrl.href);
+  }
+  if (!authBase || !target) return;
+
+  const saved = readAuthStorage("session");
+  if (activeSession(saved)) githubSession = saved;
+  else clearAuthStorage("session");
+  updateAuthControls();
+  if (!returned) return;
+
+  const pending = readAuthStorage("pending");
+  clearAuthStorage("pending");
+  if (pending?.base !== authBase || !state || pending.state !== state || typeof pending.verifier !== "string") {
+    setStatus("submit-status", "请在发起 GitHub 登录的标签页完成授权。", true);
+    return;
+  }
+  elements["issue-title"].value = pending.draft?.title ?? "";
+  elements["issue-body"].value = pending.draft?.body ?? "";
+  if (providerError || !code) {
+    setStatus("submit-status", authMessage(providerError), true);
+    return;
+  }
+
+  authBusy = true;
+  setPosting(true);
+  setStatus("submit-status", "正在完成 GitHub 登录…");
+  try {
+    const data = await requestAuth("/auth/session", { code, state, verifier: pending.verifier });
+    const entry = { base: authBase, session: data?.session, login: data?.login, expires_at: data?.expires_at };
+    if (!activeSession(entry)) throw new Error(authMessage("login_failed"));
+    githubSession = entry;
+    try {
+      sessionStorage.setItem(`${authStorage}:session`, JSON.stringify(entry));
+    } catch {
+      // The current page can still use the in-memory session.
+    }
+    setStatus("submit-status", "已登录 GitHub。检查内容后即可提交。");
+  } catch (error) {
+    setStatus("submit-status", error.message, true);
+  } finally {
+    authBusy = false;
+    setPosting(false);
+  }
+}
+
 function readDraft() {
   const title = elements["issue-title"];
   title.setCustomValidity(title.value.trim() ? "" : "请输入 Issue 标题。");
@@ -310,23 +528,30 @@ function setPosting(value) {
   for (const id of ["issue-title", "issue-body", "submit-issue", "github-submit"]) {
     elements[id].disabled = value;
   }
+  updateAuthControls();
 }
 
 async function submitIssue(event) {
   event.preventDefault();
-  if (!target || posting) return;
+  if (!target || posting || authBusy) return;
   const draft = readDraft();
   if (!draft) return;
-  if (!credential) {
+  if (githubSession && !activeSession(githubSession)) clearGitHubSession();
+  if (!githubSession && !credential) {
     setStatus("submit-status", "");
-    elements["token-panel"].showModal();
+    if (authBase) startGitHubLogin();
+    else elements["token-panel"].showModal();
     return;
   }
 
   setPosting(true);
   setStatus("submit-status", "正在提交…");
   try {
-    const { data } = await request(target.issues, { body: draft });
+    const data = githubSession
+      ? await requestAuth("/issues", draft, githubSession.session)
+      : (await request(target.issues, { body: draft })).data;
+    if (!Number.isSafeInteger(data?.number) || data.number < 1) throw new Error(authMessage("upstream_error"));
+    if (githubSession) recentIssues.set(data.number, data);
     elements["compose-form"].reset();
     const status = setStatus("submit-status", "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
@@ -340,6 +565,17 @@ async function submitIssue(event) {
 }
 
 elements["token-toggle"].addEventListener("click", () => elements["token-panel"].showModal());
+elements["github-login"].addEventListener("click", startGitHubLogin);
+elements["github-logout"].addEventListener("click", () => {
+  clearGitHubSession();
+  setStatus("submit-status", "已退出本站的 GitHub 登录。");
+});
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted && authBusy && !posting) {
+    authBusy = false;
+    updateAuthControls();
+  }
+});
 elements["token-close"].addEventListener("click", () => elements["token-panel"].close());
 elements["token-panel"].addEventListener("close", clearTokenDraft);
 elements["token-form"].addEventListener("submit", saveToken);
@@ -362,10 +598,12 @@ if (target) {
   elements.reload.disabled = false;
   elements["state-filter"].disabled = false;
   setPosting(false);
-  loadIssues();
 } else {
   elements.reload.disabled = true;
   elements["state-filter"].disabled = true;
   setPosting(true);
   setStatus("list-status", "请在 config.js 中填写 owner 和 repo 后重新加载页面。", true);
 }
+
+initializeAuth();
+if (target) loadIssues();
