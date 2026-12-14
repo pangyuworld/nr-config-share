@@ -20,7 +20,10 @@ export default {
     }
 
     const allowedOrigin = request.headers.get("Origin") === pages.origin ? pages.origin : null;
-    const isApi = ["/auth/start", "/auth/session", "/issues"].includes(url.pathname);
+    const commentPath = /^\/issues\/([1-9]\d*)\/comments$/.exec(url.pathname);
+    const issueNumber = Number(commentPath?.[1]);
+    const isCommentApi = Number.isSafeInteger(issueNumber);
+    const isApi = isCommentApi || ["/auth/start", "/auth/session", "/issues"].includes(url.pathname);
     if (isApi && !allowedOrigin) return json({ error: "access_denied" }, 403);
     if (isApi && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: responseHeaders(allowedOrigin) });
@@ -43,6 +46,9 @@ export default {
     }
     if (url.pathname === "/issues" && request.method === "POST") {
       return submitIssue(request, repository, allowedOrigin, key);
+    }
+    if (isCommentApi && request.method === "POST") {
+      return submitComment(request, repository, issueNumber, allowedOrigin, key);
     }
     return json({ error: "not_found" }, 404, allowedOrigin);
   },
@@ -114,9 +120,25 @@ async function finishLogin(request, env, pages, repository, origin, key) {
   }
 }
 
-async function submitIssue(request, repository, origin, key) {
+function readSession(request, key) {
   const authorization = request.headers.get("Authorization") ?? "";
-  const session = authorization.startsWith("Bearer ") && await unseal(key, "session", authorization.slice(7));
+  return authorization.startsWith("Bearer ") ? unseal(key, "session", authorization.slice(7)) : null;
+}
+
+function githubError(response, origin, invalidError, comment = false) {
+  const { status, headers } = response;
+  if (status === 401) return json({ error: "auth_required" }, 401, origin);
+  if (status === 429 || headers.get("X-RateLimit-Remaining") === "0" || headers.has("Retry-After")) {
+    return json({ error: "rate_limited" }, 429, origin);
+  }
+  if (comment && (status === 404 || status === 410)) return json({ error: "issue_unavailable" }, 404, origin);
+  if ([403, 404, 410].includes(status)) return json({ error: "repository_unavailable" }, 403, origin);
+  if (status === 422) return json({ error: invalidError }, 422, origin);
+  return json({ error: "upstream_error" }, 502, origin);
+}
+
+async function submitIssue(request, repository, origin, key) {
+  const session = await readSession(request, key);
   if (!session) return json({ error: "auth_required" }, 401, origin);
 
   const input = await readJson(request, 512 * 1024);
@@ -128,15 +150,7 @@ async function submitIssue(request, repository, origin, key) {
 
   try {
     const response = await githubRequest(`/repos/${repository}/issues`, session.token, { title, body });
-    if (!response.ok) {
-      if (response.status === 401) return json({ error: "auth_required" }, 401, origin);
-      if (response.status === 429 || response.headers.get("X-RateLimit-Remaining") === "0" || response.headers.has("Retry-After")) {
-        return json({ error: "rate_limited" }, 429, origin);
-      }
-      if ([403, 404, 410].includes(response.status)) return json({ error: "repository_unavailable" }, 403, origin);
-      if (response.status === 422) return json({ error: "invalid_issue" }, 422, origin);
-      return json({ error: "upstream_error" }, 502, origin);
-    }
+    if (!response.ok) return githubError(response, origin, "invalid_issue");
 
     const issue = await response.json();
     return json({
@@ -147,6 +161,43 @@ async function submitIssue(request, repository, origin, key) {
       created_at: issue.created_at,
       user: issue.user ? { login: issue.user.login } : null,
       labels: (issue.labels ?? []).map((label) => ({ name: label.name })),
+    }, 201, origin);
+  } catch {
+    return json({ error: "upstream_error" }, 502, origin);
+  }
+}
+
+async function submitComment(request, repository, issueNumber, origin, key) {
+  const session = await readSession(request, key);
+  if (!session) return json({ error: "auth_required" }, 401, origin);
+
+  const input = await readJson(request, 512 * 1024);
+  const body = input?.body;
+  if (typeof body !== "string" || body.length > 65536 || !body.trim()) {
+    return json({ error: "invalid_comment" }, 422, origin);
+  }
+
+  try {
+    const issuePath = `/repos/${repository}/issues/${issueNumber}`;
+    const issueResponse = await githubRequest(issuePath, session.token);
+    if (!issueResponse.ok) return githubError(issueResponse, origin, "invalid_comment", true);
+    const issue = await issueResponse.json();
+    if (issue?.state !== "open" || Object.hasOwn(issue, "pull_request")) {
+      return json({ error: "issue_unavailable" }, 404, origin);
+    }
+
+    const response = await githubRequest(`${issuePath}/comments`, session.token, { body });
+    if (!response.ok) return githubError(response, origin, "invalid_comment", true);
+    const comment = await response.json();
+    if (!Number.isSafeInteger(comment?.id) || comment.id <= 0 || typeof comment.body !== "string") {
+      return json({ error: "upstream_error" }, 502, origin);
+    }
+    return json({
+      id: comment.id,
+      body: comment.body,
+      user: typeof comment.user?.login === "string" ? { login: comment.user.login } : null,
+      created_at: comment.created_at,
+      updated_at: comment.updated_at,
     }, 201, origin);
   } catch {
     return json({ error: "upstream_error" }, 502, origin);

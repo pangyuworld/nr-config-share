@@ -1,4 +1,4 @@
-"""Export the fields of open public issues used by the Pages frontend."""
+"""Export open public issues and their visible comments for the Pages frontend."""
 
 from datetime import datetime, timezone
 import json
@@ -36,27 +36,52 @@ def get_json(path, token):
         raise SystemExit(f"Could not connect to the GitHub API for {path}.") from None
 
 
-def public_issues(repository_path, token):
+def paged_entries(path, token, **params):
     page = 1
     while True:
-        query = urlencode({"state": "open", "sort": "created", "direction": "desc", "per_page": 100, "page": page})
-        entries, pagination = get_json(f"{repository_path}/issues?{query}", token)
-        for issue in entries:
-            if issue.get("state") != "open" or "pull_request" in issue:
-                continue
-            user = issue.get("user")
-            yield {
-                "number": issue["number"],
-                "title": issue["title"],
-                "body": issue.get("body"),
-                "state": issue["state"],
-                "user": {"login": user["login"]} if user else None,
-                "created_at": issue["created_at"],
-                "labels": [{"name": label["name"]} for label in issue["labels"]],
-            }
+        query = urlencode({**params, "per_page": 100, "page": page})
+        entries, pagination = get_json(f"{path}?{query}", token)
+        yield from entries
         if 'rel="next"' not in pagination:
             return
         page += 1
+
+
+def public_comments(issue_path, token):
+    # GitHub returns an issue's comments in ascending ID order.
+    for comment in paged_entries(f"{issue_path}/comments", token):
+        if comment.get("minimized"):
+            continue
+        user = comment.get("user")
+        yield {
+            "id": comment["id"],
+            "body": comment.get("body") or "",
+            "user": {"login": user["login"]} if user else None,
+            "created_at": comment["created_at"],
+            "updated_at": comment["updated_at"],
+        }
+
+
+def public_issues(repository_path, token):
+    issues_path = f"{repository_path}/issues"
+    for issue in paged_entries(issues_path, token, state="open", sort="created", direction="desc"):
+        if issue.get("state") != "open" or "pull_request" in issue:
+            continue
+        number = issue["number"]
+        user = issue.get("user")
+        comments = []
+        if issue.get("comments") != 0:
+            comments = list(public_comments(f"{issues_path}/{number}", token))
+        yield {
+            "number": number,
+            "title": issue["title"],
+            "body": issue.get("body"),
+            "state": issue["state"],
+            "user": {"login": user["login"]} if user else None,
+            "created_at": issue["created_at"],
+            "labels": [{"name": label["name"]} for label in issue["labels"]],
+            "comments": comments,
+        }
 
 
 def main(output_path):
@@ -75,7 +100,7 @@ def main(output_path):
         "issues": issues,
     }
     Path(output_path).write_text(json.dumps(snapshot, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Collected {len(issues)} open public issues.")
+    print(f"Collected {len(issues)} open public issues and {sum(len(issue['comments']) for issue in issues)} comments.")
 
 
 if __name__ == "__main__":

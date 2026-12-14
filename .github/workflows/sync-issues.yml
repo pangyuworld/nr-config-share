@@ -5,17 +5,20 @@ on:
     branches: [main]
   issues:
     types: [opened, edited, deleted, transferred, closed, reopened, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
   label:
     types: [edited, deleted]
   workflow_dispatch:
 
-concurrency:
-  group: public-issue-snapshot
-  cancel-in-progress: false
-
 jobs:
   sync:
-    if: ${{ github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+      && (github.event_name != 'issue_comment' || !github.event.issue.pull_request) }}
+    concurrency:
+      group: public-issue-snapshot
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -23,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Read public issues
+      - name: Read public issues and comments
         env:
           ISSUES_TOKEN: ${{ secrets.ISSUES_READ_TOKEN || github.token }}
           REPO_TOKEN: ${{ github.token }}

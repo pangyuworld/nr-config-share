@@ -1,6 +1,6 @@
 # GitHub Pages 站内 Issue 提交
 
-GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 创建 Issue。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
+GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 创建 Issue 或回复开放的 Issue。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
 
 ## GitHub App
 
@@ -12,6 +12,8 @@ GitHub Pages 负责界面和 OAuth 回调。CloudBase 的 HTTP 云函数交换�
 ## CloudBase HTTP 云函数
 
 在 `cloud1` 环境创建 `nr-config-issue-auth`。用 Node.js 20.19 或兼容的较新运行时，类型选择 **HTTP 云函数**，监听 `9000`。入口是 `scf_bootstrap`，以 LF 换行保存并设置可执行权限。将 `scf_bootstrap`、`server.mjs` 和 `service.mjs` 放在上传 ZIP 的根目录。代码使用 Node.js 内置模块，执行超时设为 25 秒以留出调用 GitHub 的时间。[HTTP 云函数部署](https://docs.cloudbase.net/cloud-function/develop/how-to-writing-functions-code) · [启动文件](https://docs.cloudbase.net/cloud-function/develop/scf-bootstrap)
+
+更新现有函数时，在 **函数代码 → 上传代码** 选择 ZIP，通过「部署」旁的下拉菜单选择「部署且不安装依赖」。
 
 函数环境变量如下。把密钥只保存到 CloudBase 函数配置。[CloudBase 环境变量](https://docs.cloudbase.net/cloud-function/v2/env-vars)
 
@@ -34,5 +36,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 在 HTTP 网关添加 `/issue-auth` 路由指向函数。此路由让应用处理鉴权和 CORS。浏览器仅从 `https://pangyuworld.github.io` 调用该 API，Issue 写入由应用校验 GitHub 会话。不要修改其他业务路由。默认域名用于联调，正式使用建议绑定自定义 HTTPS 域名。[HTTP 网关路由](https://docs.cloudbase.net/service/access-cloud-function) · [默认域名限制](https://docs.cloudbase.net/service/alias)
 
 用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。配置 `authPreviewApi` 后，[Pages 首页](https://pangyuworld.github.io/nr-config-share/) 会显示「站内提交测试中」。点击「提交 Issue」或「GitHub 登录」时才调用测试服务。登录后在同一标签页返回。
+
+追评使用 `POST /issue-auth/issues/{编号}/comments`，与发帖复用同一个 GitHub App、HTTPS 路由和访客会话。更新 ZIP 后，可验证此路径的跨域预检以及未授权请求返回 `401`。GitHub App 现有的 Issues 读写权限覆盖追评。[创建 Issue 追评的 API 权限](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment)
 
 正式启用 Pages 登录时，将 `config.js` 的 `authApi` 设置为带 `/issue-auth` 的正式 HTTPS 地址，将该地址的来源添加到 `index.html` 的 `connect-src`，再部署 Pages。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)

@@ -10,10 +10,16 @@ const elements = Object.fromEntries([
 const apiOrigin = "https://api.github.com";
 const apiVersion = "2026-03-10";
 const pageSize = 20;
+const commentPageSize = 20;
+const maxCommentLength = 65536;
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
 const syncTimeFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 const renderedIssues = new Set();
 const recentIssues = new Map();
+const recentComments = new Map();
+const commentDrafts = new Map();
+const commentViews = new Map();
+const sendingComments = new Set();
 const issueMetadata = new WeakMap();
 const postTags = window.PostTags;
 const presetTags = postTags.PRESETS;
@@ -29,6 +35,7 @@ const productionAuthBase = parseAuthBase(window.ISSUES_CONFIG?.authApi);
 const authBase = productionAuthBase || parseAuthBase(window.ISSUES_CONFIG?.authPreviewApi);
 let githubSession;
 let authBusy = false;
+let returningComment;
 let listRequest;
 let publicSnapshot;
 let nextPage = 1;
@@ -105,11 +112,14 @@ function responseMessage(response) {
   }
 }
 
-function setStatus(id, message, isError = false) {
-  const element = elements[id];
+function setFeedback(element, message, isError = false) {
   element.textContent = message;
   element.classList.toggle("error", isError);
   return element;
+}
+
+function setStatus(id, message, isError = false) {
+  return setFeedback(elements[id], message, isError);
 }
 
 function makeText(tag, className, value) {
@@ -228,6 +238,151 @@ function isOpenPost(issue) {
   return issue?.state === "open" && Number.isSafeInteger(issue.number) && !("pull_request" in issue);
 }
 
+function isVisibleComment(comment) {
+  return Number.isSafeInteger(comment?.id) && comment.id > 0 && typeof comment.body === "string" && !comment.minimized;
+}
+
+function renderComment(number, comment) {
+  const entry = document.createElement("article");
+  entry.className = "issue-comment";
+  const date = new Date(comment.created_at);
+  const heading = document.createElement("div");
+  heading.className = "comment-meta";
+  heading.append(makeText("strong", "comment-author", comment.user?.login || "GitHub 用户"));
+  if (!Number.isNaN(date.getTime())) {
+    const time = makeLink("comment-time", syncTimeFormat.format(date), `${issueUrl(number)}#issuecomment-${comment.id}`);
+    heading.append(time);
+  }
+  const body = document.createElement("div");
+  body.className = "markdown-body";
+  postTags.renderMarkdown(body, comment.body);
+  entry.append(heading, body);
+  return entry;
+}
+
+function updateCommentControls(view) {
+  const sending = sendingComments.has(view.number);
+  view.input.disabled = !authBase || sending;
+  view.button.disabled = !authBase || sending || authBusy;
+  view.button.textContent = githubSession ? "发布追评" : "登录后追评";
+}
+
+function createCommentView(issue, card) {
+  const number = issue.number;
+  const section = document.createElement("section");
+  section.className = "issue-comments";
+  const title = makeText("h3", "comments-heading", "追评");
+  title.id = `comments-${number}`;
+  section.setAttribute("aria-labelledby", title.id);
+
+  const list = document.createElement("div");
+  list.className = "comment-list";
+  const listStatus = makeText("p", "feedback comment-list-status", "");
+  listStatus.setAttribute("role", "status");
+  const more = makeText("button", "button comment-more", "加载更多追评");
+  more.type = "button";
+  more.hidden = true;
+  section.append(title, list, listStatus, more);
+
+  const form = document.createElement("form");
+  form.className = "comment-form";
+  const input = document.createElement("textarea");
+  input.id = `comment-body-${number}`;
+  input.className = "control comment-body";
+  input.rows = 3;
+  input.required = true;
+  input.maxLength = maxCommentLength;
+  input.placeholder = "写下你的追评（支持 Markdown）";
+  input.value = commentDrafts.get(number) ?? "";
+  const label = makeText("label", "visually-hidden", "追评内容");
+  label.htmlFor = input.id;
+  const button = makeText("button", "button button-primary comment-submit", "登录后追评");
+  button.type = "submit";
+  const feedback = makeText("p", "feedback comment-submit-status", "");
+  feedback.setAttribute("role", "status");
+  form.append(label, input, button, feedback);
+  if (authBase) section.append(form);
+
+  const fromSnapshot = Array.isArray(issue.comments);
+  const known = new Map();
+  if (fromSnapshot) {
+    for (const comment of issue.comments) {
+      if (isVisibleComment(comment)) known.set(comment.id, comment);
+    }
+  }
+  let page = 1;
+  let visible = 0;
+  let hasMore = fromSnapshot ? known.size > 0 : issue.comments !== 0;
+  let loading = false;
+  let loaded = false;
+  function renderList() {
+    if (!loaded || loading) return;
+    const comments = [...known.values()].slice(0, visible);
+    for (const comment of recentComments.get(number)?.values() ?? []) {
+      if (!known.has(comment.id)) comments.push(comment);
+    }
+    const entries = document.createDocumentFragment();
+    for (const comment of comments) entries.append(renderComment(number, comment));
+    list.replaceChildren(entries);
+    setFeedback(listStatus, comments.length ? "" : hasMore ? "这一页没有可显示的追评。" : "暂无追评。");
+    more.hidden = !hasMore;
+  }
+
+  async function loadMore() {
+    if (loading) return;
+    if (fromSnapshot) {
+      visible += commentPageSize;
+      hasMore = visible < known.size;
+      loaded = true;
+      renderList();
+      return;
+    }
+    if (!hasMore) {
+      loaded = true;
+      renderList();
+      return;
+    }
+
+    loading = true;
+    more.disabled = true;
+    setFeedback(listStatus, "正在加载追评…");
+    try {
+      const { data, link } = await requestIssues(`${target.issues}/${number}/comments?per_page=${commentPageSize}&page=${page}`);
+      if (!Array.isArray(data)) throw new Error("GitHub 返回了无法读取的追评数据。");
+      for (const comment of data) {
+        if (isVisibleComment(comment)) known.set(comment.id, comment);
+      }
+      visible = known.size;
+      hasMore = /;\s*rel="next"/.test(link);
+      page++;
+      loaded = true;
+    } catch (error) {
+      setFeedback(listStatus, `追评加载失败。${error.message}`, true);
+      more.hidden = false;
+      return;
+    } finally {
+      loading = false;
+      more.disabled = false;
+    }
+    renderList();
+  }
+
+  const view = { number, card, section, input, button, feedback, renderList };
+  more.addEventListener("click", loadMore);
+  form.addEventListener("submit", (event) => submitComment(event, view));
+  input.addEventListener("input", () => {
+    input.setCustomValidity("");
+    if (input.value) commentDrafts.set(number, input.value);
+    else commentDrafts.delete(number);
+  });
+  card.addEventListener("toggle", () => {
+    if (card.open && !loaded) loadMore();
+  });
+  updateCommentControls(view);
+  commentViews.set(number, view);
+  return view;
+}
+
 function renderIssue(issue) {
   const card = document.createElement("details");
   card.className = "issue";
@@ -261,7 +416,7 @@ function renderIssue(issue) {
   detail.className = "issue-detail";
   const content = document.createElement("div");
   content.className = "issue-body markdown-body";
-  detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)));
+  detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)), createCommentView(issue, card).section);
   card.append(summary, detail);
   card.addEventListener("toggle", () => {
     if (!card.open || content.hasChildNodes()) return;
@@ -296,6 +451,19 @@ async function readPublicSnapshot(signal, refresh) {
       }
     }
     const issues = snapshot.issues.filter(isOpenPost);
+    if (recentComments.size) {
+      const listed = new Map(issues.map((issue) => [issue.number, issue.comments]));
+      for (const [number, comments] of recentComments) {
+        const synced = listed.get(number);
+        if (Array.isArray(synced)) {
+          const seen = new Set(synced.map((comment) => comment?.id));
+          for (const [id, comment] of comments) {
+            if (seen.has(id) || Date.parse(comment.created_at) <= syncedAt.getTime()) comments.delete(id);
+          }
+        }
+        if (!comments.size || (!listed.has(number) && !recentIssues.has(number))) recentComments.delete(number);
+      }
+    }
     publicSnapshot = { issues, tags: collectTags(issues), syncedAt };
   } catch (error) {
     if (error.name === "AbortError") throw error;
@@ -331,6 +499,7 @@ async function loadIssues(reset = true, refresh = false) {
   if (!target) return;
   if (refresh) {
     recentIssues.clear();
+    recentComments.clear();
     if (!publicSnapshot) {
       discoveredTags.clear();
       if (!presetKeys.has(postTags.tagKey(activeTag))) activeTag = "";
@@ -339,6 +508,7 @@ async function loadIssues(reset = true, refresh = false) {
   if (reset) {
     listRequest?.abort();
     renderedIssues.clear();
+    commentViews.clear();
     elements["issue-list"].replaceChildren();
     nextPage = 1;
   } else if (listRequest || !nextPage) {
@@ -432,6 +602,7 @@ function updateAuthControls() {
   elements["submit-issue"].disabled = !enabled || posting || authBusy;
   elements["compose-help"].textContent = help;
   elements["compose-help"].hidden = !help;
+  for (const view of commentViews.values()) updateCommentControls(view);
 }
 
 function clearGitHubSession() {
@@ -463,7 +634,7 @@ function restoreDraft(draft) {
   for (const input of presetInputs) input.checked = selected.includes(input.value);
 }
 
-async function startGitHubLogin() {
+async function startGitHubLogin(commentNumber) {
   if (!authBase || !target || authBusy || posting) return;
   authBusy = true;
   updateAuthControls();
@@ -486,8 +657,9 @@ async function startGitHubLogin() {
       throw new Error(authMessage("login_failed"));
     }
     const draft = captureDraft();
+    const comment = commentNumber ? { number: commentNumber, body: commentDrafts.get(commentNumber) ?? "" } : undefined;
     try {
-      sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft }));
+      sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft, comment }));
     } catch {
       throw new Error("无法保存登录状态。请允许此站点使用会话存储后重试。");
     }
@@ -496,13 +668,16 @@ async function startGitHubLogin() {
     clearAuthStorage("pending");
     authBusy = false;
     updateAuthControls();
-    setStatus("submit-status", error.message, true);
+    const view = commentViews.get(commentNumber);
+    if (view) setFeedback(view.feedback, error.message, true);
+    else setStatus("submit-status", error.message, true);
   }
 }
 
 async function requestAuth(path, body, session) {
   const headers = { "Content-Type": "application/json" };
   if (session) headers.Authorization = `Bearer ${session}`;
+  const comment = path.startsWith("/issues/");
 
   let response;
   try {
@@ -515,27 +690,39 @@ async function requestAuth(path, body, session) {
       cache: "no-store",
     });
   } catch {
+    if (comment) throw new Error("暂时无法确认追评是否发布。请先查看原帖的讨论串，再重试。");
     throw new Error(path === "/issues" ? "暂时无法确认提交结果。请先到 GitHub 查看是否已创建，再重试。" : "无法连接 GitHub 登录服务。请稍后重试。");
   }
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && session) clearGitHubSession();
-    throw new Error(authMessage(response.status === 401 && session ? "auth_required" : data?.error));
+    throw new Error(authMessage(response.status === 401 && session ? "auth_required" : data?.error, comment));
   }
   return data;
 }
 
-function authMessage(code) {
+function authMessage(code, comment = false) {
   switch (code) {
     case "not_configured": return "站内提交暂不可用，GitHub 登录服务尚未配置。";
     case "auth_required": return "GitHub 登录已过期。请重新登录后提交。";
     case "access_denied": return "GitHub 授权未完成。请重新登录后提交。";
     case "invalid_issue": return "GitHub 未接受这条 Issue。请检查标题和正文。";
-    case "repository_unavailable": return "当前仓库无法通过此站点提交 Issue。";
+    case "invalid_comment": return "GitHub 未接受这条追评。请检查内容后重试。";
+    case "issue_unavailable": return "原帖已关闭或暂不可访问。";
+    case "repository_unavailable": return comment ? "GitHub 拒绝了这条追评。请查看原帖是否允许回复。" : "当前仓库无法通过此站点提交 Issue。";
     case "rate_limited": return "GitHub 请求过于频繁。请稍后再试。";
-    case "upstream_error": return "GitHub 暂时无法处理请求。请检查是否已创建，再重试。";
+    case "upstream_error": return comment ? "GitHub 暂时无法处理追评。请先检查是否已发布，再重试。" : "GitHub 暂时无法处理请求。请检查是否已创建，再重试。";
     default: return "GitHub 登录或提交未完成。请重试。";
+  }
+}
+
+function setLoginFeedback(message, isError = false) {
+  if (returningComment) {
+    returningComment.message = message;
+    returningComment.isError = isError;
+  } else {
+    setStatus("submit-status", message, isError);
   }
 }
 
@@ -565,14 +752,20 @@ async function initializeAuth() {
     return;
   }
   restoreDraft(pending.draft);
+  const comment = pending.comment;
+  if (Number.isSafeInteger(comment?.number) && comment.number > 0
+      && typeof comment.body === "string" && comment.body.length <= maxCommentLength) {
+    commentDrafts.set(comment.number, comment.body);
+    returningComment = { number: comment.number };
+  }
   if (providerError || !code) {
-    setStatus("submit-status", authMessage(providerError), true);
+    setLoginFeedback(authMessage(providerError), true);
     return;
   }
 
   authBusy = true;
   setPosting(true);
-  setStatus("submit-status", "正在完成 GitHub 登录…");
+  setLoginFeedback("正在完成 GitHub 登录…");
   try {
     const data = await requestAuth("/auth/session", { code, state, verifier: pending.verifier });
     const entry = { base: authBase, session: data?.session, login: data?.login, expires_at: data?.expires_at };
@@ -583,13 +776,79 @@ async function initializeAuth() {
     } catch {
       // The current page can still use the in-memory session.
     }
-    setStatus("submit-status", "已登录 GitHub。检查内容后即可提交。");
+    setLoginFeedback(returningComment ? "已登录 GitHub。检查内容后点击发布追评。" : "已登录 GitHub。检查内容后即可提交。");
   } catch (error) {
-    setStatus("submit-status", error.message, true);
+    setLoginFeedback(error.message, true);
   } finally {
     authBusy = false;
     setPosting(false);
-    if (elements["issue-title"].value) elements["submit-issue"].focus();
+    if (!returningComment && elements["issue-title"].value) elements["submit-issue"].focus();
+  }
+}
+
+async function restoreCommentPost() {
+  if (!returningComment) return;
+  const { number, message, isError } = returningComment;
+  returningComment = undefined;
+  if (!commentViews.has(number)) {
+    try {
+      const issue = publicSnapshot
+        ? publicSnapshot.issues.find((entry) => entry.number === number)
+        : (await requestIssues(`${target.issues}/${number}`)).data;
+      if (!commentViews.has(number) && issue?.number === number && isOpenPost(issue)) {
+        elements["issue-list"].prepend(renderIssue(issue));
+        renderedIssues.add(number);
+      }
+    } catch (error) {
+      setStatus("submit-status", `无法打开原帖。${error.message}`, true);
+      return;
+    }
+  }
+  const view = commentViews.get(number);
+  if (!view) {
+    setStatus("submit-status", "原帖已关闭或暂不可访问。", true);
+    return;
+  }
+  view.card.open = true;
+  view.input.value = commentDrafts.get(number) ?? "";
+  setFeedback(view.feedback, message, isError);
+  view.input.focus();
+}
+
+async function submitComment(event, view) {
+  event.preventDefault();
+  const { number, input } = view;
+  if (!authBase || !target || authBusy || sendingComments.has(number)) return;
+  const body = input.value;
+  input.setCustomValidity(body.trim() ? "" : "请输入追评内容。");
+  if (!input.reportValidity()) return;
+  setFeedback(view.feedback, "");
+  commentDrafts.set(number, body);
+  if (githubSession && !activeSession(githubSession)) clearGitHubSession();
+  if (!githubSession) {
+    startGitHubLogin(number);
+    return;
+  }
+
+  sendingComments.add(number);
+  updateCommentControls(view);
+  setFeedback(view.feedback, "正在发布追评…");
+  try {
+    const comment = await requestAuth(`/issues/${number}/comments`, { body }, githubSession.session);
+    if (!isVisibleComment(comment)) throw new Error(authMessage("upstream_error", true));
+    if (!recentComments.has(number)) recentComments.set(number, new Map());
+    recentComments.get(number).set(comment.id, comment);
+    commentDrafts.delete(number);
+    const current = commentViews.get(number) ?? view;
+    current.input.value = "";
+    current.renderList();
+    const status = setFeedback(current.feedback, "已发布追评。 ");
+    status.append(makeLink("issue-link", "在 GitHub 查看", `${issueUrl(number)}#issuecomment-${comment.id}`));
+  } catch (error) {
+    setFeedback((commentViews.get(number) ?? view).feedback, error.message, true);
+  } finally {
+    sendingComments.delete(number);
+    updateAuthControls();
   }
 }
 
@@ -638,7 +897,7 @@ async function submitIssue(event) {
   try {
     const data = await requestAuth("/issues", draft, githubSession.session);
     if (!Number.isSafeInteger(data?.number) || data.number < 1) throw new Error(authMessage("upstream_error"));
-    if (isOpenPost(data)) recentIssues.set(data.number, data);
+    if (isOpenPost(data)) recentIssues.set(data.number, { ...data, comments: [] });
     elements["compose-form"].reset();
     const status = setStatus("submit-status", "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
@@ -651,7 +910,7 @@ async function submitIssue(event) {
   }
 }
 
-elements["github-login"].addEventListener("click", startGitHubLogin);
+elements["github-login"].addEventListener("click", () => startGitHubLogin());
 elements["github-logout"].addEventListener("click", () => {
   clearGitHubSession();
   setStatus("submit-status", "已退出本站的 GitHub 登录。");
@@ -683,5 +942,4 @@ if (target) {
   setStatus("list-status", "请在 config.js 中填写 owner 和 repo 后重新加载页面。", true);
 }
 
-initializeAuth();
-if (target) loadIssues();
+Promise.all([initializeAuth(), target ? loadIssues() : undefined]).then(restoreCommentPost);

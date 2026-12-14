@@ -391,6 +391,15 @@ pre.issue-body { white-space: pre-wrap; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 5px 8px; }
 .markdown-body th { background: #f6f1fb; }
 .issue-link { font-size: 0.81rem; font-weight: 680; }
+.issue-comments { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--border); }
+.comments-heading { margin: 0 0 10px; font-size: 0.99rem; }
+.comment-list { display: grid; gap: 8px; }
+.issue-comment { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: #faf8fc; overflow-wrap: anywhere; }
+.comment-meta { display: flex; flex-wrap: wrap; gap: 5px 11px; align-items: baseline; margin-bottom: 5px; font-size: 0.79rem; }
+.comment-time { color: var(--muted); font-size: 0.76rem; }
+.comment-more { margin-top: 8px; }
+.comment-form { margin-top: 13px; }
+.comment-body { display: block; width: 100%; min-height: 76px; margin-bottom: 8px; font-size: 0.88rem; resize: vertical; }
 .load-more { margin-top: 12px; }
 
 .list-status { min-width: 0; }
