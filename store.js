@@ -70,39 +70,47 @@ window.NRStore = (() => {
     return { time, author: typeof login === "string" && login ? login : "账号不可用" };
   }
 
-  function parseIssue(issue, threads) {
-    if (!Number.isSafeInteger(issue.number) || issue.number < 1 || typeof issue.title !== "string" ||
-        !Array.isArray(issue.comments)) throw new Error("Invalid issue");
-    const id = String(issue.number);
-    const parsed = window.PostTags.parseFrontMatter(issue.body);
-    const labels = (issue.labels || []).map(label => typeof label === "string" ? label : label?.name);
-    const tags = window.PostTags.uniqueTags([...parsed.tags, ...labels]);
-    const comments = issue.comments.filter(c => !c.minimized && Number.isSafeInteger(c.id) && c.id > 0)
+  function parseComments(issue) {
+    return issue.comments.filter(c => !c.minimized && Number.isSafeInteger(c.id) && c.id > 0)
       .map(c => ({ id: String(c.id), ...attribution(c), body: typeof c.body === "string" ? c.body : "" }));
-    threads.set("topic/" + id, comments);
+  }
+
+  function parseIssue(issue, threads) {
+    const id = String(issue.number);
+    const legacy = Array.isArray(issue.comments);
+    const parsed = legacy ? window.PostTags.parseFrontMatter(issue.body) : issue;
+    const labels = issue.labels.map(label => typeof label === "string" ? label : label?.name);
+    const tags = window.PostTags.uniqueTags([...parsed.tags, ...labels]);
+    if (legacy) threads.set("topic/" + id, parseComments(issue));
     return {
-      id, title: issue.title, ...attribution(issue), body: parsed.body, game: gameId(parsed.game), tags,
+      id, title: issue.title, ...attribution(issue), game: gameId(parsed.game), tags,
       setup: parsed.setup,
       category: tags.find(tag => data.categories.includes(tag)) || "综合交流",
       featured: labels.includes("精华"), solved: labels.includes("已解决"),
+      ...(legacy ? { body: parsed.body } : {
+        summary: issue, commentCount: issue.comments,
+        lastReplyTime: issue.last_comment_at ? Date.parse(issue.last_comment_at) : null,
+      }),
     };
+  }
+
+  async function loadTopic(topic) {
+    if (!topic.summary) return;
+    const detail = await window.IssueFiles.readDetail(repository, topic.summary);
+    if (!publicTopics.includes(topic)) return;
+    const comments = parseComments(detail);
+    topic.body = window.PostTags.parseFrontMatter(detail.body).body;
+    publicComments.set("topic/" + topic.id, comments);
+    delete topic.summary;
   }
 
   async function loadIssues() {
     if (preview) return true;
     issueStatus = "loading";
     try {
-      const url = `https://raw.githubusercontent.com/${repository}/refs/heads/issue-data/issues.json`;
-      const response = await fetch(url, {
-        credentials: "omit", redirect: "error", cache: "no-cache", signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) throw new Error("Issue snapshot unavailable");
-      const snapshot = await response.json();
-      if (snapshot.repository?.toLowerCase() !== repository || !Array.isArray(snapshot.issues) ||
-          !Number.isFinite(Date.parse(snapshot.synced_at))) throw new Error("Invalid issue snapshot");
+      const snapshot = await window.IssueFiles.readIndex(repository, { refresh: true });
       const threads = new Map();
-      publicTopics = snapshot.issues.filter(issue => issue.state === "open" && !issue.pull_request)
-        .map(issue => parseIssue(issue, threads)).sort((a, b) => b.time - a.time);
+      publicTopics = snapshot.issues.map(issue => parseIssue(issue, threads)).sort((a, b) => b.time - a.time);
       publicComments = threads;
       issueStatus = "ready";
       return true;
@@ -194,7 +202,7 @@ window.NRStore = (() => {
   }
 
   return {
-    viewer, topics, thread, find, saveTopic, comment, gameRecord, recordGame, loadIssues,
+    viewer, topics, thread, find, saveTopic, comment, gameRecord, recordGame, loadIssues, loadTopic,
     get issueStatus() { return issueStatus; },
     get durable() { return durable; },
     get logged() { return preview && local.logged; },

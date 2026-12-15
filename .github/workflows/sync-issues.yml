@@ -32,6 +32,9 @@ jobs:
           REPO_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/sync_issues.py "$RUNNER_TEMP/issue-snapshot.json"
 
+      - name: Build the public index and individual discussion files
+        run: node .github/scripts/build_issue_files.mjs "$RUNNER_TEMP/issue-snapshot.json" "$RUNNER_TEMP/issue-output"
+
       - name: Update the public issue-data branch
         run: |
           set -euo pipefail
@@ -44,20 +47,37 @@ jobs:
             git switch --orphan issue-data
           fi
 
-          if [[ -f issues.json ]] && python3 -c '
-          import json, sys
-          with open("issues.json", encoding="utf-8") as current, open(sys.argv[1], encoding="utf-8") as pending:
-              old, new = json.load(current), json.load(pending)
-          old.pop("synced_at", None)
-          new.pop("synced_at", None)
-          sys.exit(old != new)
-          ' "$RUNNER_TEMP/issue-snapshot.json"; then
+          python3 - "$RUNNER_TEMP/issue-output" <<'PYTHON'
+          import json, re, shutil, sys
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          index, details = Path("issues.json"), Path("issues")
+          if index.is_symlink() or details.is_symlink():
+              raise SystemExit("Unexpected symlink in public issue data.")
+
+          def content(path):
+              data = json.loads(path.read_text(encoding="utf-8"))
+              data.pop("synced_at", None)
+              return data
+
+          # Keep the last real update time. Still repair missing or stale detail files.
+          if not index.exists() or content(index) != content(output / index):
+              shutil.copyfile(output / index, index)
+          details.mkdir(exist_ok=True)
+          for path in details.iterdir():
+              if re.fullmatch(r"[1-9][0-9]*\.json", path.name):
+                  if path.is_symlink() or not (output / path).exists():
+                      path.unlink()
+          for path in (output / details).iterdir():
+              shutil.copyfile(path, details / path.name)
+          PYTHON
+
+          git add -A -- issues.json issues/
+          if git diff --cached --quiet; then
             echo 'Public Issue data is already up to date.'
             exit 0
           fi
-
-          cp "$RUNNER_TEMP/issue-snapshot.json" issues.json
-          git add -- issues.json
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m 'Update public Issue data'
           git push origin "HEAD:$branch"

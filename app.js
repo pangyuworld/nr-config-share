@@ -169,9 +169,13 @@ function issueUrl(number) {
   return `${target.web}/issues/${number}`;
 }
 
+function isIssueSummary(issue) {
+  return Boolean(issue.revision) && !Array.isArray(issue.comments);
+}
+
 function readIssueMetadata(issue) {
   if (!issueMetadata.has(issue)) {
-    const parsed = postTags.parseFrontMatter(issue.body);
+    const parsed = isIssueSummary(issue) ? issue : postTags.parseFrontMatter(issue.body);
     const githubTags = Array.isArray(issue.labels)
       ? issue.labels.map((label) => typeof label === "string" ? label : label?.name)
       : [];
@@ -331,16 +335,11 @@ function createCommentView(issue, card) {
   form.append(label, input, button, feedback);
   if (canPost) section.append(form);
 
-  const fromSnapshot = Array.isArray(issue.comments);
   const known = new Map();
-  if (fromSnapshot) {
-    for (const comment of issue.comments) {
-      if (isVisibleComment(comment)) known.set(comment.id, comment);
-    }
-  }
+  let fromSnapshot = false;
   let page = 1;
   let visible = 0;
-  let hasMore = fromSnapshot ? known.size > 0 : issue.comments !== 0;
+  let hasMore = issue.comments !== 0;
   let loading = false;
   let loaded = false;
   function renderList() {
@@ -396,16 +395,28 @@ function createCommentView(issue, card) {
     if (document.activeElement === input) input.scrollIntoView({ block: "nearest" });
   }
 
-  const view = { number, card, section, input, button, feedback, renderList };
+  function load(comments) {
+    if (loaded || loading) return;
+    fromSnapshot = Array.isArray(comments);
+    if (fromSnapshot) {
+      // The index has no comment IDs. Reconcile local replies only once we see them.
+      const recent = recentComments.get(number);
+      for (const comment of comments) {
+        if (isVisibleComment(comment)) known.set(comment.id, comment);
+        recent?.delete(comment?.id);
+      }
+      if (recent && !recent.size) recentComments.delete(number);
+    }
+    loadMore();
+  }
+
+  const view = { number, card, section, input, button, feedback, renderList, load };
   more.addEventListener("click", loadMore);
   form.addEventListener("submit", (event) => submitComment(event, view));
   input.addEventListener("input", () => {
     input.setCustomValidity("");
     if (input.value) commentDrafts.set(number, input.value);
     else commentDrafts.delete(number);
-  });
-  card.addEventListener("toggle", () => {
-    if (card.open && !loaded) loadMore();
   });
   updateCommentControls(view);
   commentViews.set(number, view);
@@ -452,32 +463,55 @@ function renderIssue(issue) {
   }
   const content = document.createElement("div");
   content.className = "issue-body markdown-body";
-  detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)), createCommentView(issue, card).section);
+  const view = createCommentView(issue, card);
+  let full = isIssueSummary(issue) ? null : issue;
+  let loading = false;
+  view.section.hidden = true;
+  detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)), view.section);
   card.append(summary, detail);
-  card.addEventListener("toggle", () => {
-    if (!card.open || content.hasChildNodes()) return;
-    if (!post.body.trim()) content.textContent = "这篇帖子没有正文。";
-    else postTags.renderMarkdown(content, post.body);
-  });
+
+  async function expand() {
+    if (!card.open || loading || !card.isConnected) return;
+    if (!full) {
+      loading = true;
+      content.textContent = "正在加载正文和追评…";
+      try {
+        full = await window.IssueFiles.readDetail(target.slug, issue);
+      } catch {
+        const retry = makeText("button", "button", "重新加载");
+        retry.type = "button";
+        retry.addEventListener("click", () => {
+          if (view.focusReply) summary.focus();
+          expand();
+        });
+        content.replaceChildren("正文和追评加载失败，请重试。 ", retry);
+        return;
+      } finally {
+        loading = false;
+      }
+      content.replaceChildren();
+      if (!card.open || !card.isConnected) return;
+    }
+    if (!content.hasChildNodes()) {
+      const body = readIssueMetadata(full).body;
+      if (!body.trim()) content.textContent = "这篇帖子没有正文。";
+      else postTags.renderMarkdown(content, body);
+    }
+    view.section.hidden = false;
+    view.load(full.comments);
+    if (view.focusReply && document.activeElement === summary) view.input.focus();
+    view.focusReply = false;
+  }
+  card.addEventListener("toggle", expand);
   return card;
 }
 
 async function readPublicSnapshot(signal, refresh) {
   if (!refresh && publicSnapshot) return publicSnapshot;
 
-  const url = `https://raw.githubusercontent.com/${target.slug}/refs/heads/issue-data/issues.json`;
   try {
-    const response = await fetch(url, { signal, credentials: "omit", redirect: "error", cache: refresh ? "no-cache" : "default" });
-    if (!response.ok) return publicSnapshot;
-
-    const snapshot = await response.json();
+    const snapshot = await window.IssueFiles.readIndex(target.slug, { signal, refresh });
     const syncedAt = new Date(snapshot.synced_at);
-    if (snapshot.repository?.toLowerCase() !== target.slug.toLowerCase()
-        || !Array.isArray(snapshot.issues) || !snapshot.issues.every((issue) => Number.isSafeInteger(issue?.number))
-        || Number.isNaN(syncedAt.getTime())) {
-      return publicSnapshot;
-    }
-
     if (signal.aborted || (publicSnapshot && syncedAt < publicSnapshot.syncedAt)) return publicSnapshot;
 
     if (recentIssues.size) {
@@ -488,16 +522,9 @@ async function readPublicSnapshot(signal, refresh) {
     }
     const issues = snapshot.issues.filter(isOpenPost);
     if (recentComments.size) {
-      const listed = new Map(issues.map((issue) => [issue.number, issue.comments]));
-      for (const [number, comments] of recentComments) {
-        const synced = listed.get(number);
-        if (Array.isArray(synced)) {
-          const seen = new Set(synced.map((comment) => comment?.id));
-          for (const [id, comment] of comments) {
-            if (seen.has(id) || Date.parse(comment.created_at) <= syncedAt.getTime()) comments.delete(id);
-          }
-        }
-        if (!comments.size || (!listed.has(number) && !recentIssues.has(number))) recentComments.delete(number);
+      const listed = new Set(issues.map((issue) => issue.number));
+      for (const number of recentComments.keys()) {
+        if (!listed.has(number) && !recentIssues.has(number)) recentComments.delete(number);
       }
     }
     publicSnapshot = { issues, tags: collectTags(issues), syncedAt };
@@ -533,13 +560,9 @@ async function getIssuePage(page, signal, refresh) {
 
 async function loadIssues(reset = true, refresh = false) {
   if (!target) return;
-  if (refresh) {
-    recentIssues.clear();
-    recentComments.clear();
-    if (!publicSnapshot) {
-      discoveredTags.clear();
-      if (!presetKeys.has(postTags.tagKey(activeTag))) activeTag = "";
-    }
+  if (refresh && !publicSnapshot) {
+    discoveredTags.clear();
+    if (!presetKeys.has(postTags.tagKey(activeTag))) activeTag = "";
   }
   if (reset) {
     listRequest?.abort();
@@ -976,13 +999,11 @@ async function restoreCommentPost() {
   }
   view.input.value = commentDrafts.get(number) ?? "";
   setFeedback(view.feedback, message, isError);
-  if (view.card.open) {
-    view.input.focus();
-  } else {
-    // The toggle handlers render the post and its comments above the reply field.
-    view.card.addEventListener("toggle", () => view.input.focus(), { once: true });
-    view.card.open = true;
-  }
+  view.card.open = true;
+  if (view.section.hidden) {
+    view.focusReply = true;
+    view.card.querySelector("summary").focus();
+  } else view.input.focus();
 }
 
 async function submitComment(event, view) {

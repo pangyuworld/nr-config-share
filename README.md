@@ -4,7 +4,7 @@
 
 A 卡玩家的 OptiScaler 交流社区。分享风格码，交流超分技术，折腾游戏画质。
 
-[论坛门户](https://nr.config.klang.top/)展示游戏库和当前开放的 GitHub Issues。首页、社区讨论、搜索和游戏详情共用 `issue-data` 分支的公开快照。快照为空时显示「暂无讨论」，读取失败时提示暂时无法加载。软件教程、大神特调和友情链接暂时留空。
+[论坛门户](https://nr.config.klang.top/)展示游戏库和当前开放的 GitHub Issues。首页、社区讨论、搜索和游戏详情共用 `issue-data` 分支的帖子索引，打开帖子后才读取该帖正文、风格码和评论。索引为空时显示「暂无讨论」，读取失败时提示暂时无法加载。软件教程、大神特调和友情链接暂时留空。
 
 从「发帖」或「写评论」进入 [GitHub 公开讨论](https://nr.config.klang.top/issues.html)，使用 GitHub 账号提交。在游戏详情发帖时会自动带入游戏名。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
 
@@ -67,14 +67,15 @@ DLSS 5 单独按 NVIDIA 对 3D 引导神经网络渲染的公告标记，不能�
 
 ## 本地验收
 
-已安装 Python Playwright 和对应浏览器的环境可执行以下命令。省略浏览器参数时只运行 Chromium。
+使用 Node.js 20 或更高版本运行生成器和公开页面测试。浏览器测试还需要 Python Playwright 和对应的浏览器，省略浏览器参数时只运行 Chromium。
 
 ```sh
+node --test tests/build_issue_files.mjs
 python3 -B tests/public_portal.py chromium webkit
 python3 -B tests/local_portal.py chromium webkit
 ```
 
-第一条命令拦截网络请求，验证公开页面在有帖子、旧浏览器缓存、空快照和加载失败时的行为。第二条命令需要本机演示文件和同级封面仓库，在临时本机端口启动预览服务，使用独立浏览器环境验证封面缓存、导航、搜索、筛选、游戏标签展示与本机记录、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
+第一条命令验证索引、单帖文件和版本号的生成，以及关闭帖子后的输出。第二条命令拦截网络请求，用生成器实际输出的文件验证列表只读索引、详情按需读取、重复打开、失败重试和旧快照兼容。第三条命令需要本机演示文件和同级封面仓库，在临时本机端口启动预览服务，使用独立浏览器环境验证封面缓存、导航、搜索、筛选、游戏标签展示与本机记录、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
 
 ## GitHub 公开讨论
 
@@ -127,9 +128,16 @@ window.ISSUES_CONFIG = {
 
 ### 让访客免令牌查看 Issue
 
-公开仓库的 **Sync public issues** 工作流在 Issue 变更或追评新增、编辑、删除时更新 `issue-data` 分支的 `issues.json`，只收录开放 Issue 及其可见追评。访客默认读取这个公开列表，页面会显示列表更新时间。同步的公开内容会留在 `issue-data` 的提交历史中。
+[Sync public issues](https://github.com/pangyuworld/nr-config-share/actions/workflows/sync-issues.yml) 会在开帖、编辑、关帖、重开、标签变更或评论增删改时运行。工作流读取公开仓库中的开放 Issue 和可见评论，跳过 Pull Request，在 [`issue-data` 分支](https://github.com/pangyuworld/nr-config-share/tree/issue-data) 一次提交索引和有变化的详情文件。内容没有变化时跳过提交。
 
-工作流默认使用仓库自带的 `GITHUB_TOKEN` 读取 Issue。若要使用你自己的只读令牌，使用仓库的 [Actions Secrets 设置](https://github.com/pangyuworld/nr-config-share/settings/secrets/actions)，新增名为 `ISSUES_READ_TOKEN` 的 **repository secret**，值为你的令牌。然后到 **Actions → Sync public issues → Run workflow** 选择 `main` 并执行一次。同步任务使用令牌调用 GitHub，生成的文件只包含公开 Issue 数据。页面在初次同步前会使用匿名 API，GitHub 对匿名请求的主限额是每个来源 IP 每小时 60 次。[GitHub API 限流](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users)
+| 文件 | 内容与读取时机 |
+| --- | --- |
+| `issues.json` | 第 2 版索引。列表显示标题、作者、发布时间、游戏、标签、配置、回复数和最后回复时间。公开搜索只查索引中的帖子信息和关联游戏，不搜索正文或风格码。 |
+| `issues/<编号>.json` | 单帖原始 Markdown 和可见评论。打开门户帖子、展开讨论页帖子或直达回复时才读取对应文件。 |
+
+每篇帖子的 `revision` 随帖子或可见评论的内容变化。浏览器用该值区分缓存，同一页面重复打开时可复用已有详情。如果索引和详情版本不同，页面会提示重新加载。关帖后索引移除该帖，同时删除当前分支上的对应详情文件，重开后重新生成。旧提交仍保留在 Git 历史中。
+
+工作流默认使用仓库自带的 `GITHUB_TOKEN` 读取 Issue。若要使用你自己的只读令牌，使用仓库的 [Actions Secrets 设置](https://github.com/pangyuworld/nr-config-share/settings/secrets/actions)，新增名为 `ISSUES_READ_TOKEN` 的 **repository secret**，值为你的令牌。然后到 **Actions → Sync public issues → Run workflow** 选择 `main` 并执行一次。同步任务使用令牌调用 GitHub，生成的文件只包含公开 Issue 数据。独立讨论页在初次同步前会使用匿名 API，GitHub 对匿名请求的主限额是每个来源 IP 每小时 60 次。[GitHub API 限流](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users)
 
 ### 管理帖子
 

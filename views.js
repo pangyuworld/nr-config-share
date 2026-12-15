@@ -153,6 +153,7 @@ window.NRViews = (() => {
   function dock({type,entry}) {
     if (["edit","write","search","me"].includes(type)) return "";
     if (entry && type === "game") return `<div class="actions">${go("write?game="+entry.id, icon("write",17)+"在本游戏发帖","btn primary")}</div>`;
+    if (type === "topic" && entry?.summary) return "";
     if (!localPreview && entry && type === "topic") return `<div class="actions">${replyLink(entry.id,"btn primary")}</div>`;
     if (entry && type === "config") return `<div class="actions">
       ${action("comment",icon("reply"),"mini",'aria-label="写评论"')}
@@ -213,7 +214,8 @@ window.NRViews = (() => {
     return list.map((post,i) => {
       const comments = store.thread("topic/"+post.id);
       const game = getGame(post.game);
-      const last = latest && comments.at(-1);
+      const count = post.commentCount ?? comments.length;
+      const last = latest && (post.lastReplyTime ?? comments.at(-1)?.time);
       const labels = [
         badge(post.category, [0,3,1,2,0][categories.indexOf(post.category)]),
         !home && post.featured ? badge("精华",3) : "",
@@ -223,9 +225,9 @@ window.NRViews = (() => {
         <span class="row-text"><strong class="topic-title">${esc(post.title)}</strong>
         <span class="meta">${labels}
         <span>${localPreview ? "" : "#"+post.id+" · "}${esc(post.author)}${game ? `<span class="desktop"> · ${esc(game.name)}</span>` : ""}
-        · ${last ? "回复于 " : ""}${elapsed(last ? last.time : post.time)}</span></span>
+        · ${last ? "回复于 " : ""}${elapsed(last || post.time)}</span></span>
         ${home ? "" : setupSummary(post.setup)}</span>
-        <span class="count" aria-label="${comments.length} 条回复">${icon("reply",16)}${comments.length}</span>`,
+        <span class="count" aria-label="${count} 条回复">${icon("reply",16)}${count}</span>`,
         `row topic-row ${home && i >= 2 ? "extra-topic" : ""}`);
     }).join("");
   }
@@ -339,7 +341,7 @@ window.NRViews = (() => {
   }
   const gameMatches = (q,g) => g && matches(q,g.name,g.aliases);
   const setupTagNames = post => setupTags(post.setup).map(item => item.tag);
-  const postMatches = (q,p) => !q || matches(q,p.title,p.author,p.tags,p.category,p.body,p.code,setupTagNames(p)) ||
+  const postMatches = (q,p) => !q || matches(q,p.title,p.author,p.tags,p.category,setupTagNames(p),localPreview ? [p.body,p.code] : []) ||
     gameMatches(q,getGame(p.game));
 
   const sourceName = value => value === "Manual" ? "手动添加" : value;
@@ -465,7 +467,7 @@ window.NRViews = (() => {
     const sections = localPreview ? categories : categories.filter(c => store.topics().some(t => t.category === c));
     const filters = ["",...sections].map(c => action("category",c || "全部",
       "chip", `data-value="${c}" ${pressed(c === active)}`)).join("");
-    const lastTime = p => store.thread("topic/"+p.id).at(-1)?.time ?? p.time;
+    const lastTime = p => p.lastReplyTime ?? store.thread("topic/"+p.id).at(-1)?.time ?? p.time;
     if (sort === "reply") matchingTopics.sort((a,b)=>lastTime(b)-lastTime(a));
     const count = Math.max(6, Number(params.get("count")) || 6);
     const list = matchingTopics.slice(0,count);
@@ -673,6 +675,12 @@ window.NRViews = (() => {
   function page(route) {
     if (route.type === "topic" && store.issueStatus !== "ready") return `<section class="box">${discussionStatus()}</section>`;
     if (!route.valid) return `<section class="box lost"><h1>找不到这篇内容</h1>${go("home","返回首页","btn primary")}</section>`;
+    if (route.type === "topic" && route.entry.summary) {
+      const message = route.detailFailed
+        ? `<p class="empty" role="alert">暂时无法加载这篇帖子。 ${action("retry-topic","重新加载","text-btn")}</p>`
+        : '<p class="empty" role="status">正在加载帖子和评论…</p>';
+      return `<div class="reading">${back()}<section class="box">${message}</section></div>`;
+    }
     const list = {guides,configs,links}[route.type];
     if (list && !list.length) return heading(labels[route.type])+`<section class="box">${blank("暂无"+labels[route.type])}</section>`;
     return pages[route.type](route);

@@ -117,6 +117,16 @@
     document.title = route.valid && route.type === "home" ? homeTitle : title + " · " + view.siteName;
     renderNav();
     main.innerHTML = view.page(route);
+    if (route.valid && route.type === "topic" && route.entry.summary) {
+      const requested = route;
+      store.loadTopic(route.entry).then(() => {
+        if (route === requested) render(y);
+      }, () => {
+        if (route !== requested) return;
+        requested.detailFailed = true;
+        main.innerHTML = view.page(requested);
+      });
+    }
     if (editing) mountPost();
     const saved = history.state;
     main.querySelectorAll("details").forEach((el,i) => {
@@ -246,6 +256,7 @@
 
   const actions = {
     back, close: closePanel, login: authDialog,
+    "retry-topic": () => location.reload(),
     "mock-login"() {
       closePanel();
       if (login()) { render(scrollY); notice("已登录本地体验账号"); }

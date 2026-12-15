@@ -12,7 +12,7 @@ LOCAL_FIXTURES = ROOT / "local-fixtures.js"
 ASSETS = {
     "index.html", "logo.svg", "brand.css", "styles.css", "editor.css",
     "markdown-it.min.js", "markdown-it.LICENSE.txt", "post-tags.js",
-    "data.js", "art.js", "store.js", "editor.js", "views.js", "portal.js", "cover-worker.js",
+    "data.js", "art.js", "issue-files.js", "store.js", "editor.js", "views.js", "portal.js", "cover-worker.js",
 }
 BOARD_ASSETS = {"issues.html", "issues.css", "app.js", "config.js"}
 COVERS = ROOT.parent / "nr-game-covers" / "covers"
