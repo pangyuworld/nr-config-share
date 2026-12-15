@@ -8,6 +8,8 @@ A 卡玩家的 OptiScaler 交流社区。分享风格码，交流超分技术，
 
 从「发帖」或「写评论」进入 [GitHub 公开讨论](https://nr.config.klang.top/issues.html)，使用 GitHub 账号提交。在游戏详情发帖时会自动带入游戏名。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
 
+帖子和追评可以显示 GitHub Issues 的原生图片附件。在 GitHub 的 Issue 编辑框中拖入或粘贴图片后，可以把自动生成的 Markdown 复制到社区的正文或追评里。文件由 GitHub 托管。[GitHub 附件说明](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files)
+
 ## 留言板
 
 从主导航进入留言板，可以提交平台功能建议和使用问题。填写标题和说明，首次提交时使用 GitHub 登录。留言在独立列表中公开展示，展开后可查看内容和追评。[打开留言板](https://nr.config.klang.top/issues.html?board=feedback)
@@ -73,12 +75,12 @@ python3 -B preview.py
 使用 Node.js 20 或更高版本运行生成器和公开页面测试。浏览器测试还需要 Python Playwright 和对应的浏览器，省略浏览器参数时只运行 Chromium。
 
 ```sh
-node --test tests/build_issue_files.mjs tests/post_likes_service.mjs
+node --test tests/build_issue_files.mjs tests/post_likes_service.mjs tests/github_attachments.mjs
 python3 -B tests/public_portal.py chromium webkit
 python3 -B tests/local_portal.py chromium webkit
 ```
 
-第一条命令验证公开索引、详情文件和点赞服务。第二条命令拦截网络请求，用生成器实际输出的文件验证留言和讨论分流、帖子点赞、列表只读索引、详情按需读取、失败重试和旧快照兼容。第三条命令需要本机演示文件和同级封面仓库，在临时本机端口启动预览服务，使用独立浏览器环境验证封面缓存、导航、搜索、按游戏查看帖子、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
+第一条命令验证公开索引、详情文件、点赞服务和 GitHub 附件渲染。第二条命令拦截网络请求，用生成器实际输出的文件验证留言和讨论分流、帖子点赞、列表只读索引、详情按需读取、失败重试和旧快照兼容。第三条命令需要本机演示文件和同级封面仓库，在临时本机端口启动预览服务，使用独立浏览器环境验证封面缓存、导航、搜索、按游戏查看帖子、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
 
 ## GitHub 公开讨论
 

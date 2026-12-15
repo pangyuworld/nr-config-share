@@ -251,7 +251,46 @@ window.PostTags = (() => {
     return body ? `${headerLines.join("\n")}\n\n${body}` : headerLines.join("\n");
   }
 
+  const githubAssetUrl = /^https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const legacyImageUrl = /^https:\/\/user-images\.githubusercontent\.com\/\d+\/[a-z0-9_-]+\.(?:avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/i;
+  const githubImageTag = /^<img(?:[ \t]+(?:src|alt|width|height)[ \t]*=[ \t]*(?:"[^"\r\n]*"|'[^'\r\n]*'))+[ \t]*\/?>/i;
+  const githubImageAttribute = /[ \t]+(src|alt|width|height)[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)')/gi;
   const renderer = typeof window.markdownit === "function" ? window.markdownit({ html: false, linkify: false }) : null;
+
+  function isGitHubAttachment(url) {
+    return githubAssetUrl.test(url) || legacyImageUrl.test(url);
+  }
+
+  function renderAttachment(src, alt) {
+    const escapedAlt = renderer.utils.escapeHtml(alt);
+    if (!isGitHubAttachment(src)) return escapedAlt;
+    const escapedSrc = renderer.utils.escapeHtml(src);
+    return `<img src="${escapedSrc}" alt="${escapedAlt}" loading="lazy" referrerpolicy="no-referrer">`;
+  }
+
+  function readGitHubImageTag(state, silent) {
+    if (state.src[state.pos] !== "<") return false;
+    const tag = githubImageTag.exec(state.src.slice(state.pos, state.posMax))?.[0];
+    if (!tag) return false;
+
+    // GitHub can generate an img tag with dimensions instead of Markdown.
+    const attributes = new Map();
+    for (const [, name, quoted, singleQuoted] of tag.matchAll(githubImageAttribute)) {
+      const key = name.toLowerCase();
+      if (attributes.has(key)) return false;
+      attributes.set(key, renderer.utils.unescapeAll(quoted ?? singleQuoted));
+    }
+    const src = attributes.get("src");
+    if (!isGitHubAttachment(src)) return false;
+
+    if (!silent) {
+      const token = state.push("github_attachment", "img", 0);
+      token.meta = { src, alt: attributes.get("alt") ?? "" };
+    }
+    state.pos += tag.length;
+    return true;
+  }
+
   if (renderer) {
     renderer.validateLink = (url) => /^https?:\/\//i.test(url);
     renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {
@@ -259,8 +298,15 @@ window.PostTags = (() => {
       tokens[index].attrSet("rel", "noopener noreferrer nofollow ugc");
       return self.renderToken(tokens, index, options);
     };
-    renderer.renderer.rules.image = (tokens, index, options, env, self) =>
-      renderer.utils.escapeHtml(self.renderInlineAsText(tokens[index].children, options, env));
+    renderer.renderer.rules.image = (tokens, index, options, env, self) => {
+      const image = tokens[index];
+      return renderAttachment(image.attrGet("src"), self.renderInlineAsText(image.children, options, env));
+    };
+    renderer.inline.ruler.before("html_inline", "github_attachment", readGitHubImageTag);
+    renderer.renderer.rules.github_attachment = (tokens, index) => {
+      const { src, alt } = tokens[index].meta;
+      return renderAttachment(src, alt);
+    };
     // Translate markdown-it's table alignment to classes for the local style policy.
     const tableCell = (tokens, index, options, env, self) => {
       const cell = tokens[index];

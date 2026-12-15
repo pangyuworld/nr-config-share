@@ -363,6 +363,7 @@ pre.issue-body { white-space: pre-wrap; }
 .markdown-body h3 { font-size: 1.06rem; }
 .markdown-body p, .markdown-body ul, .markdown-body ol { margin: 0.6em 0; }
 .markdown-body li + li { margin-top: 0.18em; }
+.markdown-body img { max-width: 100%; height: auto; }
 .markdown-body ul, .markdown-body ol { padding-inline-start: 1.7rem; }
 .markdown-body code, .tag-guide pre { font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; }
 .markdown-body :not(pre) > code { padding: 0.12em 0.34em; border-radius: 4px; background: #f0eaf5; font-size: 0.88em; }

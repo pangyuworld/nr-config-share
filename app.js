@@ -1263,7 +1263,7 @@ function initializeFeedbackBoard() {
   elements["issue-body"].required = true;
   elements["issue-body"].placeholder = "例如希望增加什么功能、遇到问题时做了什么，以及希望怎样改进";
   elements["issue-body"].labels[0].textContent = "留言内容";
-  elements["issue-body"].setAttribute("aria-describedby", "public-feedback");
+  elements["issue-body"].setAttribute("aria-describedby", "public-feedback attachment-help");
   elements["public-feedback"].hidden = false;
   elements["tag-filters"].hidden = true;
   elements["submit-issue"].textContent = "提交留言";

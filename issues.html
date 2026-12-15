@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://github.com/user-attachments/assets/ https://github-production-user-asset-6210df.s3.amazonaws.com https://objects.githubusercontent.com/github-production-user-asset-6210df/ https://user-images.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f8f7fa">
   <title>GitHub 公开讨论 · 画质折腾局</title>
   <meta name="description" content="在画质折腾局分享 OptiScaler 风格码，讨论 A 卡超分和游戏画质调校。">
   <link rel="icon" href="./logo.svg?v=20261215-3" type="image/svg+xml">
-  <link rel="stylesheet" href="./issues.css?v=20261215-9">
+  <link rel="stylesheet" href="./issues.css?v=20261215-10">
   <link rel="stylesheet" href="./brand.css?v=20261215-3">
   <script src="./config.js?v=7" defer></script>
   <script src="./markdown-it.min.js" defer></script>
   <script src="./data.js?v=20261215-2" defer></script>
-  <script src="./post-tags.js?v=20261215-7" defer></script>
+  <script src="./post-tags.js?v=20261215-10" defer></script>
   <script src="./issue-files.js?v=20261215-8" defer></script>
   <script src="./post-likes.js?v=20261215-8" defer></script>
   <script src="./site-nav.js?v=20261215-9" defer></script>
-  <script src="./app.js?v=20261215-9" defer></script>
+  <script src="./app.js?v=20261215-10" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -104,7 +104,8 @@
           </details>
           <div class="form-field">
             <label for="issue-body">正文 <span class="optional">Markdown</span></label>
-            <textarea id="issue-body" class="control" rows="6" maxlength="65536" placeholder="分享调校心得，或写下想讨论的问题"></textarea>
+            <textarea id="issue-body" class="control" rows="6" maxlength="65536" aria-describedby="attachment-help" placeholder="分享调校心得，或写下想讨论的问题"></textarea>
+            <p id="attachment-help" class="field-hint">可粘贴从 GitHub 复制的图片 Markdown。</p>
           </div>
           <details class="tag-guide" data-discussion-only>
             <summary>Markdown 头部格式</summary>

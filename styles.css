@@ -298,6 +298,7 @@ a.setup-tag:hover, a.setup-tag:focus-visible { color: var(--brand); border-color
 .markdown-body > :last-child { margin-bottom: 0; }
 .markdown-body :is(h1,h2,h3) { font-size: 1.2em; font-weight: 670; margin: 1em 0 .5em; }
 .markdown-body a { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+.markdown-body img { max-width: 100%; height: auto; }
 .markdown-body :is(ul,ol) { padding-inline-start: 1.45em; }
 .markdown-body blockquote { margin-inline: 0; padding-left: 14px; border-left: 3px solid var(--brand); color: var(--sub); }
 .markdown-body table { border-collapse: collapse; display: block; overflow: auto; max-width: 100%; }
