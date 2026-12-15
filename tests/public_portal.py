@@ -84,6 +84,7 @@ def check_public(browser, width, mode):
             page.wait_for_function("status => window.NRStore?.issueStatus === status",
                                    arg="error" if mode == "offline" else "ready")
             expect(page.locator("body")).to_have_attribute("data-page", route.partition("?")[0].partition("/")[0])
+            expect(page).to_have_title(re.compile("画质折腾局"))
             expect(page.locator("body")).not_to_contain_text(re.compile(
                 r"legacy-only|模拟登录|本地体验版|本地玩家|NR-(?:DEMO|\d{4})|合作入口暂未开放"))
             expect(page.locator('.config-row,.guide-row,a[href^="#/config/"],a[href^="#/guide/"],'
@@ -93,6 +94,10 @@ def check_public(browser, width, mode):
 
         visit("home")
         assert reads and not failures, failures
+        expect(page.locator("#header")).to_contain_text("画质折腾局", use_inner_text=True)
+        if width >= 768:
+            expect(page.locator("body")).to_contain_text("Radeon & OptiScaler Community", use_inner_text=True, ignore_case=True)
+            expect(page.locator("#content")).to_contain_text("A 卡玩家的 OptiScaler 交流社区", use_inner_text=True)
         expect(page.locator('.picks-list .row[href^="#/game/"]').first).to_be_attached()
         expect(page.locator('a[href$="issues.html#compose"]').first).to_be_attached()
         assert page.evaluate("""() => !NRData.preview && !NRStore.logged && NRData.games.length === 36 &&
@@ -144,6 +149,13 @@ def check_public(browser, width, mode):
                 expect(cards).to_have_count(12)
                 games.update(cards.evaluate_all("cards => cards.map(c => c.hash)"))
             assert len(games) == 36
+            page.get_by_role("link", name="发帖", exact=True).click()
+            expect(page).to_have_title("GitHub 公开讨论 · 画质折腾局")
+            expect(page.locator("#community-heading")).to_have_text("画质折腾局")
+            expect(page.locator(".issue-title").first).to_be_visible()
+            page.get_by_role("link", name="画质折腾局 首页").click()
+            expect(page).to_have_title("画质折腾局 · AMD Radeon 与 OptiScaler 玩家社区")
+            expect(rows).to_have_count(2)
     assert not failures, failures
 
 

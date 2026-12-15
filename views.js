@@ -6,6 +6,9 @@ window.NRViews = (() => {
   const store = window.NRStore;
   const localPreview = window.NRData.preview === true;
   const art = window.NRArt;
+  const siteName = document.querySelector('meta[name="application-name"]').content;
+  const wordmark = `<img src="./logo.svg?v=20261215-3" width="41" height="41" alt="">
+    <span><strong>${siteName}</strong><small lang="en">Radeon &amp; OptiScaler Community</small></span>`;
   const labels = {
     home: "首页", guides: "软件教程", configs: "大神特调", forum: "社区讨论",
     games: "游戏库", links: "友情链接", more: "更多", search: "搜索",
@@ -132,7 +135,7 @@ window.NRViews = (() => {
     const title = type === "game" && entry ? entry.name : labels[section] || "社区";
     const user = store.logged ? face(store.viewer) : icon("user",18) + '<span class="login-text">登录</span>';
     return `<div class="shell top ${detail ? 'secondary' : ''}">
-      ${go("home", '<span class="mark">'+art.logo()+'</span>OptiScaler<span class="suffix">NR</span>', "logo", 'aria-label="OptiScalerNR 首页"')}
+      ${go("home", wordmark, "site-brand", `aria-label="${siteName} 首页"`)}
       <nav class="tabs" aria-label="主导航">${tabs.map((key, i) => go(key,
         `<span class="desktop">${labels[key]}</span><span class="mobile">${shortLabels[i]}</span>`, "", current(section === key))).join("")}</nav>
       <div class="top-actions">
@@ -256,23 +259,34 @@ window.NRViews = (() => {
       (list.length ? topicRows(list) : discussionStatus() || blank("还没有讨论，欢迎分享这款游戏的配置和画面体验。"));
   }
 
-  function publicHome() {
-    const picks = games.slice(0,3).map((game,i) => go("game/"+game.id,
-      cover(game)+`<span class="row-text"><strong>${esc(game.name)}</strong><span class="meta">${esc(game.genre)}</span></span>`,
-      "row library-pick"+(i === 2 ? " extra-config" : ""))).join("");
-    return `<div class="hero desktop">
-      <div class="scenery" aria-hidden="true"><div class="art">${art.scene()}</div></div>
-      <div class="copy"><h1>OptiScalerNR 社区</h1><p>分享风格码，交流游戏画面调校经验。</p>
+  function homeIntro() {
+    const scene = localPreview ? compare(() => art.scene(),true) :
+      `<div class="scenery" aria-hidden="true"><div class="art">${art.scene()}</div></div>`;
+    const title = `<h1>${siteName}</h1><p class="tagline">A 卡玩家的 OptiScaler 交流社区</p>`;
+    const shortcuts = localPreview ? `
+      <div class="jumps">${["guides","configs","forum","links"].map((k,i) => go(k,square(k,i)+labels[k])).join("")}</div>
+      ${go("guide/start",icon("guides",18)+"新手入门 · 第一次使用 OptiScalerNR"+icon("right",16),"compact-intro")}` : "";
+    return `<div class="hero desktop">${scene}
+      <div class="copy">${title}
+        <p class="intro-line">分享风格码，交流超分技术，折腾游戏画质。</p>
         <div class="flow">
-          ${go("forum",icon("forum",19)+labels.forum,"btn")}
-          ${go("games",icon("games",19)+"浏览游戏库","btn translucent")}
+          ${go("games",icon("games",19)+"浏览游戏库","btn")}
+          ${go("forum",icon("forum",18)+"去逛逛社区","btn translucent")}
         </div>
       </div>
     </div>
     <section class="mobile portal-intro">
       <div class="banner"><div class="art" aria-hidden="true">${art.scene(true)}</div>
-        <h1>OptiScalerNR 社区</h1>${findLink}</div>
-    </section>
+        <div class="banner-title">${title}</div>${findLink}</div>
+      ${shortcuts}
+    </section>`;
+  }
+
+  function publicHome() {
+    const picks = games.slice(0,3).map((game,i) => go("game/"+game.id,
+      cover(game)+`<span class="row-text"><strong>${esc(game.name)}</strong><span class="meta">${esc(game.genre)}</span></span>`,
+      "row library-pick"+(i === 2 ? " extra-config" : ""))).join("");
+    return homeIntro()+`
     <div class="home-grid">
       <section class="box latest" aria-live="polite" data-discussions>${discussions()}</section>
       <section class="box picks">${head(labels.games,"games")}<div class="picks-list">${picks}</div></section>
@@ -280,19 +294,7 @@ window.NRViews = (() => {
   }
 
   function home() {
-    const intro = '<div class="hero desktop">'+compare(() => art.scene(),true)+`
-      <div class="copy"><h1>找到适合你的风格码</h1><p>按游戏查找配置，和玩家交流画面调校。</p>
-      <div class="flow">
-        ${go("games", icon("games",19)+"按游戏找配置","btn")}
-        ${go("guide/start",icon("guides",17)+"新手入门","btn translucent")}
-      </div></div></div>`;
-    const phone = `<section class="mobile portal-intro">
-      <div class="banner"><div class="art">${art.scene(true)}</div>
-        <h1>按游戏查找风格码</h1>${findLink}</div>
-      <div class="jumps">${["guides","configs","forum","links"].map((k,i) => go(k,square(k,i)+labels[k])).join("")}</div>
-      ${go("guide/start",icon("guides",18)+"新手入门 · 第一次使用 OptiScalerNR"+icon("right",16),"compact-intro")}
-    </section>`;
-    return intro+phone+`<div class="home-grid">
+    return homeIntro()+`<div class="home-grid">
       <section class="box latest">${head("最新讨论","forum")}${topicRows(store.topics().slice(0,4),{home:true})}</section>
       <section class="box picks">${head(labels.configs,"configs")}<div class="picks-list">${configRows(configs,true)}</div></section>
     </div><div class="three home-learn desktop">${guides.map((g,i) =>
@@ -707,6 +709,6 @@ window.NRViews = (() => {
     </div>`;
   }
 
-  return { labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame, composeUrl,
+  return { siteName, labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame, composeUrl,
     recordPanel, libraryInfo, discussions, forumTagFilter };
 })();

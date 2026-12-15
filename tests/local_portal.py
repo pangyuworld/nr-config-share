@@ -117,6 +117,8 @@ def check_cover_cache(engine):
 
 def check_home(page, base):
     page.goto(base + "#/home")
+    expect(page).to_have_title(re.compile("画质折腾局"))
+    expect(page.locator("#header")).to_contain_text("画质折腾局", use_inner_text=True)
     expect(page.get_by_role("heading", name="最新讨论")).to_be_visible()
     expect(page.locator(".picks h2")).to_have_text("大神特调")
     expect(page.get_by_role("link", name="大神特调", exact=True)).to_have_attribute("href", "#/configs")

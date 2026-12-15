@@ -10,7 +10,7 @@
   --violet-soft: #eee6fa;
   --focus: #8653cb;
   --error: #a12d45;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   line-height: 1.55;
   color: var(--ink);
   background: var(--page);
@@ -48,47 +48,12 @@ a:hover { color: var(--violet); }
   border-bottom: 1px solid var(--border);
 }
 
-.header-inner, .site-brand, .header-account {
+.header-inner, .header-account {
   display: flex;
   align-items: center;
 }
 
 .header-inner { min-height: 71px; justify-content: space-between; gap: 16px; }
-
-.site-brand {
-  gap: 11px;
-  color: var(--ink);
-  font-size: 1.12rem;
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.brand-suffix { color: var(--violet); }
-
-.brand-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: #2d194b;
-}
-
-.brand-mark::before, .brand-mark::after, .brand-mark > span {
-  position: absolute;
-  width: 11px;
-  height: 11px;
-  border: 1px solid #ded1ff;
-  border-radius: 2px;
-  transform: rotate(45deg) skew(-8deg, -8deg);
-  content: "";
-}
-
-.brand-mark::before { translate: 0 -4px; background: #663bab; }
-.brand-mark::after { translate: 0 4px; border-color: #a783e6; }
 
 .header-account { justify-content: flex-end; gap: 18px; min-width: 0; }
 
@@ -101,7 +66,10 @@ a:hover { color: var(--violet); }
 }
 
 .repo-link:hover { text-decoration: underline; }
-.account-status { max-width: 14rem; color: var(--violet-dark); font-size: 0.84rem; overflow-wrap: anywhere; }
+.account-status {
+  color: var(--violet-dark); font-size: 0.84rem; min-width: 0; max-width: 14rem;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 
 .main { padding-block: 29px 72px; }
 
@@ -120,27 +88,17 @@ a:hover { color: var(--violet); }
 }
 
 .hero-copy { position: relative; z-index: 1; width: fit-content; }
-.hero-credit { margin: 0 0 11px; color: #dbc7ff; font-size: 0.88rem; font-weight: 650; }
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(2.65rem, 5vw, 4.25rem);
+  font-size: clamp(2.3rem, 3.8vw, 3.5rem);
   font-weight: 790;
   line-height: 1.15;
-  letter-spacing: -0.055em;
+  letter-spacing: .04em;
 }
 
-.hero-intro { max-width: 36rem; margin: 15px 0 22px; color: #f1e9fd; font-size: 1rem; line-height: 1.65; }
+.hero-intro { max-width: 30em; text-wrap: balance; margin: 15px 0 22px; color: #f1e9fd; font-size: 1rem; line-height: 1.65; }
 .hero-art { position: absolute; z-index: -1; inset: 0 0 0 46%; pointer-events: none; }
-
-.hero-grid {
-  position: absolute;
-  inset: -60px -40px -40px -90px;
-  background-image: linear-gradient(#beabef21 1px, transparent 1px), linear-gradient(90deg, #beabef21 1px, transparent 1px);
-  background-size: 36px 36px;
-  mask-image: radial-gradient(ellipse at 58% 47%, #000 15%, transparent 70%);
-  transform: skewY(-7deg);
-}
 
 .hero-orbit {
   position: absolute;
@@ -162,7 +120,6 @@ a:hover { color: var(--violet); }
   height: 5px;
   border-radius: 50%;
   background: #e0c9ff;
-  box-shadow: 0 0 16px 3px #b98cfb;
   content: "";
 }
 
@@ -193,8 +150,8 @@ a:hover { color: var(--violet); }
 .hero-prism i:nth-child(4) {
   --lift: -21%;
   border-color: #e9d1ffe0;
-  background: radial-gradient(ellipse at 0 0, #f1d9ff7d, transparent 60%), linear-gradient(135deg, #e3aaffbc, #7948c699 58%, #6c3eb46e);
-  box-shadow: inset 0 0 22px #ebbefc43, 0 2px 18px #d597fa39;
+  background: radial-gradient(ellipse at 0 0, #f1d9ff7d, transparent 60%), linear-gradient(135deg, #ff8274dc, #ae416ecc 48%, #7948c699 76%, #6c3eb46e);
+  box-shadow: 0 6px 20px #25163a50;
 }
 
 .board {
@@ -478,7 +435,8 @@ pre.issue-body { white-space: pre-wrap; }
 @media (max-width: 730px) {
   .shell { width: calc(100% - 32px); }
   .header-inner { min-height: 60px; }
-  .header-account { gap: 10px; }
+  .header-account { display: grid; grid-template-columns: auto auto; gap: 2px 8px; }
+  .account-status { grid-column: 1 / -1; grid-row: 2; justify-self: end; max-width: 100%; }
   .main { padding-block: 18px 44px; }
   .hero { min-height: 229px; padding: 24px 25px; border-radius: 17px; }
   .hero h1 { font-size: clamp(2.15rem, 7vw, 3.15rem); }
@@ -488,16 +446,13 @@ pre.issue-body { white-space: pre-wrap; }
 }
 
 @media (max-width: 450px) {
-  .site-brand { gap: 7px; font-size: 1rem; }
-  .brand-mark { width: 29px; height: 29px; border-radius: 8px; }
   .header-inner { column-gap: 8px; }
-  .header-account { gap: 7px; }
+  .header-account { column-gap: 7px; }
   .repo-link, .button-account { font-size: 0.76rem; }
   .button-account { padding-inline: 8px; min-height: 34px; }
-  .account-status { max-width: 7rem; font-size: 0.75rem; }
+  .account-status { font-size: 0.75rem; }
   .hero { min-height: 223px; padding-inline: 19px; }
   .hero-intro { max-width: 17rem; font-size: 0.92rem; }
-  .hero-grid { opacity: 0.65; }
   .hero-art { left: 42%; opacity: 0.48; }
   .hero-prism { left: 78%; width: 78%; }
   .hero-orbit { left: 79%; width: 104%; }
@@ -510,7 +465,6 @@ pre.issue-body { white-space: pre-wrap; }
 
 @media (max-width: 350px) {
   .shell { width: calc(100% - 24px); }
-  .header-account { flex-wrap: wrap; }
   .hero { padding-inline: 16px; }
   .hero-intro { max-width: 14rem; }
 }

@@ -14,14 +14,6 @@
       "</linearGradient>";
   }
 
-  function logo() {
-    return svg("0 0 36 36", `
-      <rect width="36" height="36" rx="10" fill="#623bc1"/>
-      <path d="m6 21 12 7 12-7v4l-12 7-12-7Z" fill="#ad98ff"/>
-      <path d="m6 15 12 7 12-7v4l-12 7-12-7Z" fill="#d5c6ff"/>
-      <path d="m6 11 12-7 12 7-12 7Z" fill="#fff"/>`, "xMidYMid meet");
-  }
-
   // 用一条复合路径绘制每层松林。树根按岸线插值，避免长在水面上。
   function forest(banks, spacing, color) {
     let trunks = "";
@@ -60,14 +52,14 @@
       [[867, 192, 18], [932, 164, 90], [1014, 130, 115]],
     ], 16, "#1f1947");
 
-    return svg(mobile ? "306 0 660 240" : "0 0 1000 240", `
+    return svg(mobile ? "218 0 720 240" : "0 0 1000 240", `
       <defs>
-        ${gradient("sky", [[0, "#4d46ad"], [.31, "#bf8dd5"], [.57, "#ffb286"], [.8, "#f99d88"]])}
-        ${gradient("lake", [[0, "#ffbf9a"], [.38, "#ae75bf"], [1, "#4b3a8a"]])}
+        ${gradient("sky", [[0, "#5546a7"], [.26, "#af65ad"], [.48, "#fa707b"], [.7, "#ffb086"]])}
+        ${gradient("lake", [[0, "#ffad8f"], [.38, "#c9679e"], [1, "#503990"]])}
         ${gradient("mountain", [[0, "#6252aa"], [1, "#9865ac"]])}
         <radialGradient id="art-glow">
-          <stop stop-color="#ffe49c" stop-opacity=".96"/>
-          <stop offset="1" stop-color="#ff9874" stop-opacity="0"/>
+          <stop stop-color="#ffd897" stop-opacity=".96"/>
+          <stop offset="1" stop-color="#ff6362" stop-opacity="0"/>
         </radialGradient>
       </defs>
       <path fill="url(#art-sky)" d="M0 0H1000V240H0Z"/>
@@ -471,5 +463,5 @@
     return svg("0 0 320 160", covers.get(draw));
   }
 
-  window.NRArt = Object.freeze({ scene, cover, logo });
+  window.NRArt = Object.freeze({ scene, cover });
 })();

@@ -12,13 +12,13 @@
   }
   const store = window.NRStore;
   const view = window.NRViews;
+  const homeTitle = document.title;
   const main = document.getElementById("content");
   const header = document.getElementById("header");
   const dock = document.getElementById("dock");
   const panel = document.getElementById("panel");
   const toast = document.getElementById("toast");
-  if (localPreview) document.getElementById("foot").innerHTML =
-    'OptiScalerNR 社区　·　本地体验版<span>所有内容仅保存在本浏览器</span>';
+  if (localPreview) document.querySelector("#foot span").textContent = "本地体验版 · 所有内容仅保存在本浏览器";
   const mobile = matchMedia("(max-width: 767px)");
   let route;
   let unmount;
@@ -113,7 +113,7 @@
     const pendingTopic = route.type === "topic" && store.issueStatus !== "ready";
     const title = pendingTopic ? view.labels.forum :
       route.valid ? route.entry?.title || route.entry?.name || view.labels[route.type] : "内容不存在";
-    document.title = title + " · OptiScalerNR 社区";
+    document.title = route.valid && route.type === "home" ? homeTitle : title + " · " + view.siteName;
     renderNav();
     main.innerHTML = view.page(route);
     if (editing) mountPost();

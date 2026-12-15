@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 LOCAL_FIXTURES = ROOT / "local-fixtures.js"
 ASSETS = {
-    "index.html", "logo.svg", "styles.css", "editor.css",
+    "index.html", "logo.svg", "brand.css", "styles.css", "editor.css",
     "markdown-it.min.js", "markdown-it.LICENSE.txt", "post-tags.js",
     "data.js", "art.js", "store.js", "editor.js", "views.js", "portal.js", "cover-worker.js",
 }
@@ -24,6 +24,8 @@ COVER_FILES = {
 
 
 class PortalHandler(SimpleHTTPRequestHandler):
+    use_fixtures = True
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
@@ -33,7 +35,7 @@ class PortalHandler(SimpleHTTPRequestHandler):
 
     def send_head(self):
         path = urlsplit(self.path).path
-        has_fixtures = LOCAL_FIXTURES.is_file() and not LOCAL_FIXTURES.is_symlink()
+        has_fixtures = self.use_fixtures and LOCAL_FIXTURES.is_file() and not LOCAL_FIXTURES.is_symlink()
         if path == "/":
             self.path = "/index.html"
         elif path == "/data.js" and has_fixtures:
@@ -66,7 +68,9 @@ class PortalHandler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8173)
+    parser.add_argument("--no-demo", action="store_true", help="忽略本地演示数据，预览公开门户和 GitHub 讨论页")
     args = parser.parse_args()
+    PortalHandler.use_fixtures = not args.no_demo
     with ThreadingHTTPServer(("127.0.0.1", args.port), PortalHandler) as server:
         print(f"本地预览 http://127.0.0.1:{server.server_port}/  按 Ctrl+C 退出", flush=True)
         try:

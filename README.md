@@ -1,4 +1,8 @@
-# OptiScalerNR 风格码社区
+# 画质折腾局
+
+**Radeon & OptiScaler Community**
+
+A 卡玩家的 OptiScaler 交流社区。分享风格码，交流超分技术，折腾游戏画质。
 
 [论坛门户](https://pangyuworld.github.io/nr-config-share/)展示游戏库和当前开放的 GitHub Issues。首页、社区讨论、搜索和游戏详情共用 `issue-data` 分支的公开快照。快照为空时显示「暂无讨论」，读取失败时提示暂时无法加载。软件教程、大神特调和友情链接暂时留空。
 
@@ -18,6 +22,8 @@
 git clone https://github.com/pangyuworld/nr-game-covers.git ../nr-game-covers
 python3 -B preview.py
 ```
+
+若希望保留本机演示数据，同时查看公开版式，可在另一终端运行 `python3 -B preview.py --no-demo --port 8174`，打开[本机公开版预览](http://127.0.0.1:8174/)。这个模式会读取 GitHub 的公开帖子，封面仍来自本机。
 
 端口被占用时可加 `--port 8180`。服务只监听 `127.0.0.1`，仅提供门户使用的静态文件。按 Ctrl+C 停止。手机布局可用浏览器的响应式视图在 767 像素及以下预览。
 
@@ -77,7 +83,7 @@ python3 -B tests/local_portal.py chromium webkit
 <details>
 <summary>公开讨论页接入与部署说明</summary>
 
-## OptiScalerNR 风格码社区
+## 画质折腾局 · GitHub 公开讨论
 
 这里用于分享 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。社区只展示开放帖子，可以按标签筛选并展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开公开讨论](https://pangyuworld.github.io/nr-config-share/issues.html)
 
