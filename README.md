@@ -4,9 +4,9 @@
 
 A 卡玩家的 OptiScaler 交流社区。分享风格码，交流超分技术，折腾游戏画质。
 
-[论坛门户](https://pangyuworld.github.io/nr-config-share/)展示游戏库和当前开放的 GitHub Issues。首页、社区讨论、搜索和游戏详情共用 `issue-data` 分支的公开快照。快照为空时显示「暂无讨论」，读取失败时提示暂时无法加载。软件教程、大神特调和友情链接暂时留空。
+[论坛门户](https://nr.config.klang.top/)展示游戏库和当前开放的 GitHub Issues。首页、社区讨论、搜索和游戏详情共用 `issue-data` 分支的公开快照。快照为空时显示「暂无讨论」，读取失败时提示暂时无法加载。软件教程、大神特调和友情链接暂时留空。
 
-从「发帖」或「写评论」进入 [GitHub 公开讨论](https://pangyuworld.github.io/nr-config-share/issues.html)，使用 GitHub 账号提交。在游戏详情发帖时会自动带入游戏名。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
+从「发帖」或「写评论」进入 [GitHub 公开讨论](https://nr.config.klang.top/issues.html)，使用 GitHub 账号提交。在游戏详情发帖时会自动带入游戏名。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
 
 ## 公开内容与本地预览
 
@@ -35,7 +35,7 @@ python3 -B preview.py
 
 ## 游戏库
 
-[游戏库](https://pangyuworld.github.io/nr-config-share/#/games) 收录 36 款游戏，按 2026 年 12 月 15 日核对的资料整理。每款游戏都有画面对比建议。收录不代表已实机测试或已提供风格码。
+[游戏库](https://nr.config.klang.top/#/games) 收录 36 款游戏，按 2026 年 12 月 15 日核对的资料整理。每款游戏都有画面对比建议。收录不代表已实机测试或已提供风格码。
 
 游戏库每页最多显示 12 款。输入中英文游戏名、简称或画面特点即可搜索整个游戏库，也可以用空格组合关键词，例如 `大表哥2 草甸`。修改或清空搜索会回到第一页。刷新页面或从详情返回时会保留页码和关键词。游戏库不提供筛选项，大神特调和 DLSS 5 标签仅用于展示。
 
@@ -85,7 +85,7 @@ python3 -B tests/local_portal.py chromium webkit
 
 ## 画质折腾局 · GitHub 公开讨论
 
-这里用于分享 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。社区只展示开放帖子，可以按标签筛选并展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开公开讨论](https://pangyuworld.github.io/nr-config-share/issues.html)
+这里用于分享 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。社区只展示开放帖子，可以按标签筛选并展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开公开讨论](https://nr.config.klang.top/issues.html)
 
 ### 发布与标签
 
@@ -145,6 +145,7 @@ window.ISSUES_CONFIG = {
 2. 打开仓库的 **Settings → Pages**，在 **Build and deployment** 下将 **Source** 选为 **Deploy from a branch**。
 3. 选择 `main` 和 `/(root)`，点击 **Save**。如果你将文件放到其他分支，选择对应分支。
 4. 完成部署后，在 **Settings → Pages** 打开站点链接。默认项目站点地址是 `https://OWNER.github.io/REPO/`，用户或组织站点的默认地址是 `https://OWNER.github.io/`。[配置 Pages 发布来源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-from-a-branch)
+5. 本站在 **Custom domain** 中使用 `nr.config.klang.top`。在阿里云 `klang.top` 的公网权威解析中添加 `CNAME`，主机记录填写 `nr.config`，目标填写 `pangyuworld.github.io`。证书就绪后，在 **Settings → Pages** 中启用 **Enforce HTTPS**。[配置自定义域名](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
 
 ### 本地预览
 

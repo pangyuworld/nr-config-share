@@ -2,10 +2,11 @@
 
 (() => {
   const localPreview = window.NRData.preview === true;
-  // The existing GitHub App returns to the project root, in the same tab.
+  // GitHub returns to the site root before the discussion page finishes login.
   const query = new URLSearchParams(location.search);
   const returning = query.has("state") && (query.has("code") || query.has("error"));
-  if (location.hostname.endsWith(".github.io") &&
+  const pagesHost = location.hostname === "nr.config.klang.top" || location.hostname.endsWith(".github.io");
+  if (pagesHost &&
       (returning || query.has("auth-region") || location.hash === "#compose")) {
     location.replace("./issues.html"+location.search+location.hash);
     return;
