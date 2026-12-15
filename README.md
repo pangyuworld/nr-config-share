@@ -6,7 +6,7 @@ A 卡玩家的 OptiScaler 交流社区。分享风格码，交流超分技术，
 
 [论坛门户](https://nr.config.klang.top/)展示游戏库和当前开放的 GitHub Issues。首页、社区讨论、搜索和游戏详情共用 `issue-data` 分支的帖子索引，打开帖子后才读取该帖正文、风格码和评论。索引为空时显示「暂无讨论」，读取失败时提示暂时无法加载。软件教程、大神特调和友情链接暂时留空。
 
-从[新版发帖编辑器](https://nr.config.klang.top/#/write)使用 GitHub 账号发帖。首次发布时先授权，再回到编辑器确认草稿。游戏详情的发帖入口会自动带入游戏名，追评使用 [GitHub 公开讨论页](https://nr.config.klang.top/issues.html)。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
+点击[发帖](https://nr.config.klang.top/#/write)时，未登录的访客先完成 GitHub 授权，随后进入编辑器。已有会话的访客直接进入编辑器。游戏详情的发帖入口会自动带入游戏名，追评使用 [GitHub 公开讨论页](https://nr.config.klang.top/issues.html)。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
 
 帖子和追评可以显示 GitHub Issues 的原生图片附件。在 GitHub 的 Issue 编辑框中拖入或粘贴图片后，可以把自动生成的 Markdown 复制到社区的正文或追评里。文件由 GitHub 托管。[GitHub 附件说明](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files)
 

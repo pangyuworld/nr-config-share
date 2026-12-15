@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from urllib.parse import quote
+from urllib.parse import urlencode
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -21,6 +21,7 @@ SNAPSHOT = RAW + REPO + "/refs/heads/issue-data/issues.json"
 GITHUB_ISSUES = f"https://api.github.com/repos/{REPO}/issues"
 FEEDBACK_URL = BASE + "issues.html?board=feedback"
 AUTH_BASE = re.search(r'^\s*authApi:\s*"([^"]+)"', (ROOT / "config.js").read_text(encoding="utf-8"), re.M)[1]
+AUTH_KEY = f"issue-auth:{REPO}:session"
 DATE = "2026-01-01T00:00:00Z"
 CORS = {"Access-Control-Allow-Origin": "*"}
 AUTH_CORS = {**CORS, "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -172,6 +173,15 @@ def check_public(browser, width, mode):
             expect(page.locator(".game-card").filter(has_text="套配置")).to_have_count(0)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), route
 
+        def open_editor(link, target):
+            page.evaluate("""([key, base]) => sessionStorage.setItem(key, JSON.stringify({
+                base, session: "mock-existing-session", login: "mock-user", expires_at: Date.now() / 1000 + 600
+            }))""", [AUTH_KEY, AUTH_BASE])
+            link.click()
+            expect(page).to_have_url(target)
+            expect(page.locator(".ed-post")).to_be_visible()
+            page.evaluate("key => sessionStorage.removeItem(key)", AUTH_KEY)
+
         visit("home")
         assert reads and not failures, failures
         expect(page.locator("#header")).to_contain_text("画质折腾局", use_inner_text=True)
@@ -256,8 +266,7 @@ def check_public(browser, width, mode):
             compose = page.get_by_role("link", name="在本游戏发帖", exact=True).first
             expect(compose).to_be_visible()
             expect(compose).to_have_attribute("href", "#/write?game=cyberpunk")
-            compose.click()
-            expect(page).to_have_url(BASE + "#/write?game=cyberpunk")
+            open_editor(compose, BASE + "#/write?game=cyberpunk")
             expect(page.locator(".ed-post").get_by_label("关联游戏")).to_have_value("cyberpunk")
             visit("game/wukong")
             expect(rows).to_have_count(0)
@@ -321,9 +330,7 @@ def check_public(browser, width, mode):
             expect(page.locator(".article h1")).to_have_text("issue-42")
             expect(page.locator(".comment .markdown-body strong")).to_have_text("reply-71")
             visit("games")
-            page.get_by_role("link", name="发帖", exact=True).click()
-            expect(page).to_have_url(BASE + "#/write")
-            expect(page.locator(".ed-post")).to_be_visible()
+            open_editor(page.get_by_role("link", name="发帖", exact=True), BASE + "#/write")
             # The standalone board starts a separate document with its own request cache.
             detail_reads.clear()
             page.goto(BASE + "issues.html")
@@ -509,17 +516,20 @@ def check_feedback_submission(browser):
 
 
 def check_portal_submission(browser):
-    """An old discussion link opens the current editor and OAuth preserves its draft."""
+    """Publishing routes require GitHub OAuth before rendering the current editor."""
     base = "https://nr.config.klang.top/"
-    game = "赛博朋克 2077"
-    write_url = base + "#/write?game=cyberpunk"
+    game_url = base + "#/write?game=cyberpunk"
+    direct_url = base + "#/write?" + urlencode({"game": "cyberpunk", "category": "软件讨论"})
+    older_url = base + "issues.html?" + urlencode({"game": "赛博朋克 2077"}) + "#compose"
     fixture, _ = split_snapshot(snapshot())
-    state = "mock-portal-compose-state"
+    github_url = "https://github.com/login/oauth/authorize"
     code = "mock-portal-compose-code"
     session = "mock-portal-compose-session"
     exchanges = []
     posts = []
     failures = []
+    held = {}
+    current_state = ""
 
     def intercept(route):
         request = route.request
@@ -531,27 +541,22 @@ def check_portal_submission(browser):
                 return route.fulfill(json=fixture, headers=CORS)
             if path == AUTH_BASE + "/health":
                 return route.fulfill(json={"configured": True, "postLikes": True}, headers=CORS)
-            if path == "https://github.com/login/oauth/authorize":
-                assert request.url == f"{path}?state={state}"
-                callback = base + f"?state={state}&amp;code={code}"
-                return route.fulfill(content_type="text/html",
-                                     body=f'<meta http-equiv="refresh" content="0;url={callback}">')
+            if path == github_url:
+                assert request.url == f"{github_url}?state={current_state}"
+                return route.fulfill(content_type="text/html; charset=utf-8", body=(
+                    f'<a href="{base}?state={current_state}&amp;code={code}">确认授权</a>'
+                    f'<a href="{base}?state={current_state}&amp;error=access_denied">拒绝授权</a>'))
         if path.startswith(AUTH_BASE + "/"):
             if request.method == "OPTIONS":
                 return route.fulfill(status=204, headers=AUTH_CORS)
             action = path[len(AUTH_BASE):]
             if request.method == "POST":
                 body = request.post_data_json
-                if action == "/auth/start":
+                if action in {"/auth/start", "/auth/session"}:
+                    assert action not in held, held
                     exchanges.append((action, body))
-                    return route.fulfill(json={"state": state,
-                                              "authorize_url": f"https://github.com/login/oauth/authorize?state={state}"},
-                                         headers=AUTH_CORS)
-                if action == "/auth/session":
-                    exchanges.append((action, body))
-                    return route.fulfill(json={"session": session, "login": "mock-portal-user",
-                                              "expires_at": int(datetime.now(timezone.utc).timestamp()) + 600},
-                                         headers=AUTH_CORS)
+                    held[action] = route
+                    return
                 if action == "/issues" and request.all_headers().get("authorization") == f"Bearer {session}":
                     posts.append(body)
                     return route.fulfill(status=201, json={"number": 46}, headers=AUTH_CORS)
@@ -563,42 +568,82 @@ def check_portal_submission(browser):
         context.route("**/*", intercept)
         page = context.new_page()
         page.on("pageerror", lambda error: failures.append(str(error)))
-        page.goto(base + "issues.html#compose")
-        expect(page).to_have_url(base + "#/write")
-        page.goto(base + "issues.html?game=" + quote(game) + "#compose")
-        expect(page).to_have_url(write_url)
+        page.set_default_timeout(5000)
         editor = page.locator(".ed-post")
         title = editor.get_by_label("标题", exact=True)
         body = editor.get_by_label("正文", exact=True)
         relation = editor.get_by_label("关联游戏")
-        login = editor.get_by_role("button", name="GitHub 登录后发布帖子", exact=True)
-        expect(relation).to_have_value("cyberpunk")
-        body.fill("这是 **原样保留的正文**。")
-        login.click()
-        expect(editor.get_by_role("status")).to_have_text("请填写帖子标题")
-        assert not exchanges and not posts
-        title.fill("画质配置分享")
-        editor.get_by_label("帖子分类").select_option("风格码分享")
-        editor.get_by_label("标签", exact=True).fill("夜晚、锐化")
-        editor.locator(".ed-style-code summary").click()
-        editor.get_by_label("风格码", exact=True).fill("sample-style-code")
-        login.click()
+        login = page.get_by_role("button", name="登录 GitHub", exact=True)
+        gate = page.get_by_role("heading", name="登录后发帖", exact=True)
 
-        expect(page).to_have_url(write_url)
-        confirm = editor.get_by_role("button", name="确认发布帖子", exact=True)
+        def open_github(trigger, target):
+            nonlocal current_state
+            with page.expect_request(AUTH_BASE + "/auth/start"):
+                trigger()
+            expect(page).to_have_url(target)
+            expect(gate).to_be_visible()
+            expect(login).to_be_disabled()
+            expect(editor).to_have_count(0)
+            current_state = f"mock-portal-state-{len(exchanges)}"
+            authorize = f"{github_url}?state={current_state}"
+            held.pop("/auth/start").fulfill(json={"state": current_state, "authorize_url": authorize},
+                                            headers=AUTH_CORS)
+            expect(page).to_have_url(authorize)
+
+        def reject_github(target):
+            attempts = list(exchanges)
+            page.get_by_role("link", name="拒绝授权", exact=True).click()
+            expect(page).to_have_url(target)
+            expect(page.locator("#write-login-status")).to_contain_text("授权未完成")
+            expect(login).to_be_enabled()
+            expect(editor).to_have_count(0)
+            assert exchanges == attempts, exchanges
+
+        def approve_github(target):
+            with page.expect_request(AUTH_BASE + "/auth/session"):
+                page.get_by_role("link", name="确认授权", exact=True).click()
+            expect(page).to_have_url(target)
+            expect(gate).to_be_visible()
+            expect(editor).to_have_count(0)
+            callback_body = exchanges[-1][1]
+            assert callback_body["state"] == current_state and callback_body["code"] == code
+            verifier = callback_body["verifier"]
+            assert re.fullmatch(r"[A-Za-z0-9_-]{43,128}", verifier)
+            expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode()
+            assert exchanges[-2] == ("/auth/start", {"challenge": expected})
+            held.pop("/auth/session").fulfill(json={"session": session, "login": "mock-portal-user",
+                                                   "expires_at": int(datetime.now(timezone.utc).timestamp()) + 600},
+                                               headers=AUTH_CORS)
+            expect(editor).to_be_visible()
+
+        page.goto(base + "issues.html")
+        assert not exchanges and not posts
+        open_github(page.locator("#compose-shortcut").click, base + "#/write")
+        reject_github(base + "#/write")
+        open_github(login.click, base + "#/write")
+        reject_github(base + "#/write")
+
+        page.evaluate("""([key, base]) => sessionStorage.setItem(key, JSON.stringify({
+            base, session: "expired-session", login: "mock-user", expires_at: Date.now() / 1000 - 30
+        }))""", [AUTH_KEY, AUTH_BASE])
+        open_github(lambda: page.goto(older_url), game_url)
+        reject_github(game_url)
+        draft = {"title": "画质配置分享", "tags": "夜晚、锐化",
+                 "body": "```optiscalernr\nsample-style-code\n```\n\n这是 **原样保留的正文**。"}
+        page.evaluate("draft => localStorage.setItem('nr:editor:v1:post:public:new:cyberpunk', JSON.stringify(draft))", draft)
+        open_github(lambda: page.goto(direct_url), direct_url)
+        approve_github(direct_url)
+
+        confirm = editor.get_by_role("button", name="发布帖子", exact=True)
         expect(confirm).to_be_visible()
         expect(title).to_have_value("画质配置分享")
         expect(body).to_have_value("这是 **原样保留的正文**。")
         expect(relation).to_have_value("cyberpunk")
+        expect(editor.get_by_label("帖子分类")).to_have_value("软件讨论")
         expect(editor.get_by_label("标签", exact=True)).to_have_value("夜晚、锐化")
         expect(editor.get_by_label("风格码", exact=True)).to_have_value("sample-style-code")
-        assert [action for action, _ in exchanges] == ["/auth/start", "/auth/session"]
-        callback_body = exchanges[1][1]
-        assert callback_body["state"] == state and callback_body["code"] == code
-        verifier = callback_body["verifier"]
-        assert re.fullmatch(r"[A-Za-z0-9_-]{43,128}", verifier)
-        expected_challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode()
-        assert exchanges[0][1] == {"challenge": expected_challenge}
+        expected_exchanges = ["/auth/start"] * 4 + ["/auth/session"]
+        assert [action for action, _ in exchanges] == expected_exchanges
         assert not posts
 
         confirm.click()
@@ -608,12 +653,13 @@ def check_portal_submission(browser):
         assert len(posts) == 1 and posts[0]["title"] == "画质配置分享"
         posted = posts[0]["body"]
         assert posted.startswith("---\n") and re.search(r'game: "赛博朋克 2077"', posted)
-        assert all(value in posted for value in ("风格码分享", "夜晚", "锐化", "optiscalernr", "sample-style-code"))
+        assert all(value in posted for value in ("软件讨论", "夜晚", "锐化", "optiscalernr", "sample-style-code"))
         assert posted.endswith("这是 **原样保留的正文**。")
         page.reload()
         expect(title).to_have_value("")
         expect(body).to_have_value("")
         expect(relation).to_have_value("cyberpunk")
+        assert [action for action, _ in exchanges] == expected_exchanges
     assert not failures, failures
 
 

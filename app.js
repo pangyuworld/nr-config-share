@@ -731,6 +731,7 @@ function updateAuthControls() {
 function clearGitHubSession() {
   githubSession = undefined;
   clearAuthStorage("session");
+  if (!feedbackBoard && !authTestRegion) showCompose(false);
   updateAuthControls();
   window.PostLikes.sessionChanged();
 }
@@ -979,6 +980,7 @@ async function initializeAuth() {
       location.replace(`./#/topic/${number}`);
       return;
     }
+    if (!feedbackBoard && !authTestRegion && restoreLegacyDraft) showCompose(true);
     if (authTestRegion) setLoginFeedback(`GitHub 授权成功。${callbackElapsed()}`);
     else setLoginFeedback(returningComment ? "已登录 GitHub。检查内容后点击发布追评。" : "已登录 GitHub。检查内容后即可提交。");
   } catch (error) {
@@ -1116,12 +1118,13 @@ function setPosting(value) {
 
 async function submitIssue(event) {
   event.preventDefault();
-  if (!canPost || posting || authBusy) return;
+  if (!canPost || posting || authBusy || elements.compose.hidden) return;
   setStatus("submit-status", "");
   const draft = readDraft();
   if (!draft) return;
   if (githubSession && !activeSession(githubSession)) clearGitHubSession();
   if (!githubSession) {
+    if (!feedbackBoard) showCompose(false);
     startGitHubLogin(undefined, true);
     return;
   }
@@ -1143,10 +1146,15 @@ async function submitIssue(event) {
     if (!matchesTag(data)) activeTag = "";
     loadIssues();
   } catch (error) {
-    setStatus("submit-status", error.message, true);
+    setLoginFeedback(error.message, true);
   } finally {
     setPosting(false);
   }
+}
+
+function showCompose(visible) {
+  elements.compose.hidden = !visible;
+  elements["board-content"].classList.toggle("list-only", !visible && !authTestRegion);
 }
 
 function initializeFeedbackBoard() {
@@ -1205,8 +1213,7 @@ const callbackPending = openingUrl.searchParams.has("state") &&
   (openingUrl.searchParams.has("code") || openingUrl.searchParams.has("error")) && readAuthStorage("pending");
 const restoreLegacyDraft = callbackPending && callbackPending.state === openingUrl.searchParams.get("state") &&
   (callbackPending.compose || callbackPending.draft?.title?.trim() || callbackPending.draft?.body?.trim());
-elements.compose.hidden = Boolean(authTestRegion || (!feedbackBoard && !restoreLegacyDraft));
-elements["board-content"].classList.toggle("list-only", elements.compose.hidden && !authTestRegion);
+showCompose(feedbackBoard);
 if (authTestRegion) {
   elements["compose-shortcut"].hidden = true;
   elements["auth-test"].hidden = false;

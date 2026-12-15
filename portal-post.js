@@ -41,9 +41,10 @@ window.NRPublicPost = (() => {
     return { pending, state, code: url.searchParams.get("code"), error: url.searchParams.get("error") };
   }
 
-  async function start(hash, draft) {
+  async function start(hash, draft, signal) {
     if (!base) throw new Error(auth.message("not_configured"));
     const { url, state, verifier } = await auth.begin(base);
+    if (signal?.aborted) return;
     try {
       sessionStorage.setItem(pendingKey, JSON.stringify({ base, hash, state, verifier, draft }));
     } catch {
@@ -58,11 +59,12 @@ window.NRPublicPost = (() => {
     const data = await auth.request(base, "/auth/session", { code, state, verifier: pending.verifier });
     const entry = { base, session: data?.session, login: data?.login, expires_at: data?.expires_at };
     if (!auth.activeSession(entry, base)) throw new Error(auth.message("oauth_session_invalid"));
-    currentSession = entry;
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(entry));
+      currentSession = undefined;
     } catch {
       // The editor can still publish in the current page.
+      currentSession = entry;
     }
   }
 

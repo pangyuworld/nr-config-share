@@ -178,8 +178,6 @@ window.NREditor = (() => {
     const listen = { signal: controller.signal };
     let autoFilled = !draft && !editing;
     let busy = false;
-    let leavingForLogin = false;
-    let confirmPublication = false;
     const customGame = "__custom__";
     let customGameInput;
     const gameValue = () => game.value === customGame ? customGameInput.value.trim() : game.value;
@@ -290,8 +288,7 @@ window.NREditor = (() => {
       };
     }
 
-    const prompt = () => isLoggedIn() ? (confirmPublication ? "确认" + intent : intent)
-      : (publication ? "GitHub 登录后" : "模拟登录后") + intent;
+    const prompt = () => publication || isLoggedIn() ? intent : "模拟登录后" + intent;
     submit.textContent = prompt();
     message(draft ? "已恢复草稿" : publication ? "发布后会公开显示。" : "仅在本机保存");
 
@@ -299,25 +296,6 @@ window.NREditor = (() => {
       busy = value;
       submit.disabled = value;
       if (publication) get(".ed-fields").inert = value;
-    }
-
-    if (publication) window.addEventListener("pageshow", event => {
-      if (!event.persisted || !leavingForLogin) return;
-      leavingForLogin = false;
-      setBusy(false);
-      message("可以重新发起 GitHub 登录，草稿已保留。");
-    }, listen);
-
-    if (options.authorization) {
-      setBusy(true);
-      message("正在完成 GitHub 登录…");
-      options.authorization.then(error => {
-        if (controller.signal.aborted) return;
-        setBusy(false);
-        confirmPublication = !error;
-        submit.textContent = prompt();
-        message(error?.message ?? "已登录 GitHub，请确认内容后发布。", Boolean(error));
-      });
     }
 
     function changed() {
@@ -354,9 +332,16 @@ window.NREditor = (() => {
       message(hint, true);
     }
 
+    function rememberDraft() {
+      const saved = snapshot();
+      storeDraft(key, saved);
+      return saved;
+    }
+
     async function publish(event) {
       event.preventDefault();
       if (busy) return;
+      if (publication && !isLoggedIn()) return options.login(rememberDraft());
       const entry = data();
       if (post && !entry.title) return invalid("title", "请填写帖子标题");
       if (entry.tags.length > 12 || entry.tags.some(t => Array.from(t).length > 50)) {
@@ -365,21 +350,7 @@ window.NREditor = (() => {
       if (customGameInput && game.value === customGame && !entry.game) return invalid("customGame", "请填写游戏名称");
       if (!publication && !body.value.trim()) return invalid("body", post ? "请填写正文" : "请填写评论内容");
       if (!isLoggedIn()) {
-        const saved = snapshot();
-        storeDraft(key, saved);
-        if (publication) {
-          setBusy(true);
-          leavingForLogin = true;
-          message("正在打开 GitHub 登录…");
-          try {
-            await options.login(saved);
-          } catch (error) {
-            leavingForLogin = false;
-            message(error.message, true);
-            setBusy(false);
-          }
-          return;
-        }
+        rememberDraft();
         if (!options.login()) return message("模拟登录失败，草稿已保留", true);
         submit.textContent = "确认" + intent;
         message("已模拟登录，请确认内容后再次提交。");
@@ -397,6 +368,7 @@ window.NREditor = (() => {
         form.reset();
         options.onPublished?.(result);
       } catch (error) {
+        if (publication && !isLoggedIn() && !controller.signal.aborted) return options.login(rememberDraft());
         message(error.message, true);
       } finally {
         setBusy(false);

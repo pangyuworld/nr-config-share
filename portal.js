@@ -9,7 +9,7 @@
   const publication = !localPreview && window.NRPublicPost;
   const writeReturn = returning && pagesHost && publication ? publication.claimReturn(new URL(location.href)) : null;
   if (writeReturn) {
-    history.replaceState(null, "", location.pathname + writeReturn.pending.hash);
+    history.replaceState({ writeLoginAttempted: true }, "", location.pathname + writeReturn.pending.hash);
   } else if (pagesHost && (returning || query.has("auth-region"))) {
     location.replace("./issues.html"+location.search+location.hash);
     return;
@@ -17,9 +17,9 @@
     const game = query.get("game");
     history.replaceState(null, "", location.pathname + "#/write" + (game ? "?" + new URLSearchParams({ game }) : ""));
   }
-  let writeAuthorization = writeReturn ? publication.finish(writeReturn).then(() => null, error => error) : null;
-  writeAuthorization?.then(() => { writeAuthorization = null; });
-  let restoredWriteDraft = writeReturn?.pending.draft;
+  let finishingWriteLogin = Boolean(writeReturn);
+  let writeLoginError = "";
+  let restoredWrite = writeReturn?.pending;
   const store = window.NRStore;
   const view = window.NRViews;
   const homeTitle = document.title;
@@ -109,6 +109,73 @@
     else navigate("home", true);
   }
 
+  function leaveWrite() {
+    if (history.state?.depth) back();
+    else navigate("forum", true);
+  }
+
+  function setWriteLoginAttempted(value) {
+    history.replaceState({ ...history.state, writeLoginAttempted: value }, "");
+  }
+
+  function mountWriteLogin(draft) {
+    const controller = new AbortController();
+    const listen = { signal: controller.signal };
+    unmount = () => controller.abort();
+    document.title = "登录后发帖 · " + view.siteName;
+    main.innerHTML = '<section class="box reading" aria-labelledby="write-login-title">' +
+      '<h1 id="write-login-title">登录后发帖</h1><p role="status" id="write-login-status"></p>' +
+      '<div class="flow"><button type="button" class="btn primary" id="write-login">登录 GitHub</button>' +
+      '<button type="button" class="btn soft" id="write-cancel">取消</button></div></section>';
+    const status = main.querySelector("#write-login-status");
+    const login = main.querySelector("#write-login");
+    let leaving = false;
+
+    function update(message, busy) {
+      status.textContent = message;
+      login.disabled = busy;
+    }
+
+    async function start() {
+      if (login.disabled) return;
+      setWriteLoginAttempted(true);
+      writeLoginError = "";
+      leaving = true;
+      update("正在打开 GitHub 授权…", true);
+      try {
+        await publication.start(location.hash, draft, controller.signal);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        leaving = false;
+        writeLoginError = error.message;
+        update(writeLoginError, false);
+      }
+    }
+
+    login.addEventListener("click", start, listen);
+    main.querySelector("#write-cancel").addEventListener("click", leaveWrite, listen);
+    window.addEventListener("pageshow", event => {
+      if (!event.persisted || !leaving) return;
+      leaving = false;
+      update("请登录 GitHub 后继续发帖。", false);
+    }, listen);
+
+    if (finishingWriteLogin) update("正在完成 GitHub 授权…", true);
+    else if (history.state?.writeLoginAttempted) update(writeLoginError || "请登录 GitHub 后继续发帖。", false);
+    else start();
+  }
+
+  async function completeWriteLogin() {
+    try {
+      await publication.finish(writeReturn);
+    } catch (error) {
+      writeLoginError = error.message;
+    } finally {
+      finishingWriteLogin = false;
+      if (route.type === "write") render(history.state?.y || 0);
+    }
+  }
+
   function render(y = 0) {
     closePanel();
     unmount?.();
@@ -174,14 +241,24 @@
         route.params.set("game", knownGame);
         history.replaceState(history.state, "", "#/write?" + route.params);
       }
+      const hash = location.hash;
+      const draft = restoredWrite?.hash === hash ? restoredWrite.draft : undefined;
+      if (finishingWriteLogin || !publication.session()) {
+        mountWriteLogin(draft);
+        return;
+      }
       const editorRoute = route;
       unmount = window.NREditor.mount(main, {
         mode: "post", publication: true, initial: { game, category },
         draftKey: "public:new:" + game, defaults: publication.defaults(),
-        restoredDraft: restoredWriteDraft, authorization: writeAuthorization,
+        restoredDraft: draft,
         isLoggedIn: () => Boolean(publication.session()),
-        login: draft => publication.start(location.hash, draft),
-        onCancel: () => history.state?.depth ? back() : navigate("forum", true),
+        login(draft) {
+          restoredWrite = { hash, draft };
+          setWriteLoginAttempted(false);
+          render();
+        },
+        onCancel: leaveWrite,
         onSubmit: publication.publish,
         onPublished(issue) {
           if (route !== editorRoute) return;
@@ -193,7 +270,7 @@
           main.querySelector("h1").focus();
         },
       });
-      restoredWriteDraft = undefined;
+      if (restoredWrite?.hash === hash) restoredWrite = undefined;
       return;
     }
     unmount = window.NREditor.mount(main, {
@@ -381,7 +458,17 @@
   });
   history.scrollRestoration = "manual";
   window.addEventListener("popstate", () => render(history.state?.y || 0));
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted || !publication || route.type !== "write" || finishingWriteLogin) return;
+    const signedIn = Boolean(publication.session());
+    if (signedIn && main.querySelector("#write-login-title")) render(history.state?.y || 0);
+    if (!signedIn && main.querySelector(".ed-post")) {
+      setWriteLoginAttempted(true);
+      render(history.state?.y || 0);
+    }
+  });
   render(history.state?.y || 0);
+  if (writeReturn) completeWriteLogin();
   if (!localPreview) store.loadIssues().then(() => {
     // Only update the parts that depend on the snapshot, preserving focus and scroll position.
     if (route.type === "topic") return render(history.state?.y || 0);
