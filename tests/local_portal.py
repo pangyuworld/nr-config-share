@@ -213,6 +213,12 @@ def check_search(page, base):
     expect(results.get_by_role("link")).to_have_count(0)
     field.fill("原生 DLSS 5")
     expect(results.locator(".game-card")).to_have_count(4)
+    field.fill("DLSS 5 媒体实测")
+    expect(results.locator(".game-card strong")).to_have_text(["地铁 2033 重制版", "地铁：最后的曙光 重制版"])
+    field.fill("DLSS 5 技术演示")
+    expect(results.locator(".game-card strong")).to_have_text(["EA SPORTS FC 26", "辐射 4"])
+    field.fill("DLSS 5 已上线")
+    expect(results.locator(".game-card")).to_have_count(10)
     field.fill("大神特调")
     expect(results.get_by_role("heading", name="大神特调", exact=True)).to_be_visible()
     expect(results.locator(".config-row")).to_have_count(3)
@@ -632,14 +638,14 @@ def check_game_library(page, base):
 
     # Check every game's cover and verify that its name is the only card text.
     pages = []
-    for number in range(1, 4):
+    for number, count in enumerate((12, 12, 12, 6), start=1):
         if number > 1:
             pager.locator("a").filter(has_text="下一页").click()
             expect(page).to_have_url(library + f"?page={number}")
         else:
             expect(pager.locator("button").filter(has_text="上一页")).to_be_disabled()
         expect(current).to_have_text(str(number))
-        pages.append(game_ids(12))
+        pages.append(game_ids(count))
         for card in cards.all():
             game_id = card.get_attribute("href").split("/")[-1]
             check_cover(card.locator(".cover img"), base, game_id)
@@ -648,9 +654,9 @@ def check_game_library(page, base):
         check_width(page)
     expect(pager.locator("button").filter(has_text="下一页")).to_be_disabled()
     games = set.union(*pages)
-    assert len(games) == 36
+    assert len(games) == 42
 
-    pager.locator("a").filter(has_text="上一页").click()
+    pager.get_by_text("2", exact=True).click()
     expect(page).to_have_url(library + "?page=2")
     page.reload()
     assert game_ids(12) == pages[1]
@@ -690,14 +696,17 @@ def check_game_library(page, base):
     first_action_page = game_ids(12)
     pager.locator("a").filter(has_text="下一页").click()
     expect(search).to_have_value("动作冒险")
-    assert game_ids(2).isdisjoint(first_action_page)
+    assert game_ids(5).isdisjoint(first_action_page)
     search.fill("Hogwarts Legacy")
     search.press("Enter")
     assert game_ids(1) == {"hogwarts"}
     expect(pager).to_have_count(0)
     page.goto(library)
     assert game_ids(12) == pages[0]
-    for query, game_id in [("地平线6", "fh6"), ("霍格沃茨之遗", "hogwarts"), ("燕云十六声", "wwm")]:
+    for query, game_id in [("Metro 2033 Redux", "metro-2033-redux"), ("最后的曙光", "metro-last-light-redux"),
+                           ("FC26", "ea-sports-fc-26"), ("FO4", "fallout-4"), ("New Vegas RTX", "fallout-new-vegas"),
+                           ("Mirror's Edge", "mirrors-edge"), ("地平线6", "fh6"), ("霍格沃茨之遗", "hogwarts"),
+                           ("燕云十六声", "wwm")]:
         search.fill(query)
         assert game_ids(1) == {game_id}
     cards.click()

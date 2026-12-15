@@ -2,7 +2,7 @@
 
 // 游戏库为手工核对的静态目录。
 window.NRData = (() => {
-  // Only explicit NVIDIA announcements receive a status. Presets are a separate index.
+  // Status labels distinguish releases, community mods, media tests, and demos.
   const games = [
     {
       id: "wwm", cover: "wwm.jpg", name: "燕云十六声", aliases: ["Where Winds Meet", "WWM", "燕云", "yysls"],
@@ -192,6 +192,36 @@ window.NRData = (() => {
       id: "minecraft-java", cover: "minecraft-java.jpg", name: "我的世界 Java 版", aliases: ["Minecraft Java Edition", "MC Java", "RTX Remix for Minecraft"],
       genre: "沙盒建造", art: "blocks", focus: "方块材质与光源",
       desc: "固定世界与时间，从窗边走到室外。分享时注明 Java 版、所用光影或 RTX Remix 版本，方便复现。",
+    },
+    {
+      id: "metro-2033-redux", cover: "metro-2033-redux.jpg", name: "地铁 2033 重制版", aliases: ["Metro 2033 Redux", "地铁2033", "地铁2033归来", "战栗深隧2033"],
+      genre: "动作冒险", art: "urban", variant: "cold", focus: "站台灯光与人物面部", dlss: "reported",
+      desc: "PC 次世代更新上线后，媒体实测发现游戏内有神经渲染选项。可在同一站台对比人物面部与灯光下的暗部细节。",
+    },
+    {
+      id: "metro-last-light-redux", cover: "metro-last-light-redux.jpg", name: "地铁：最后的曙光 重制版", aliases: ["Metro Last Light Redux", "Metro: Last Light", "地铁最后的曙光", "最后的曙光归来", "战栗深隧最后曙光"],
+      genre: "动作冒险", art: "ruins", variant: "cold", focus: "隧道暗部与人物光照", dlss: "reported",
+      desc: "PC 次世代更新上线后，媒体实测发现游戏内有神经渲染选项。可固定同一段过场，对比人物受光与隧道的阴影层次。",
+    },
+    {
+      id: "ea-sports-fc-26", cover: "ea-sports-fc-26.jpg", name: "EA SPORTS FC 26", aliases: ["EA FC 26", "FC26", "EA足球26", "FIFA26"],
+      genre: "竞速体育", art: "arena", focus: "球员面部与球场光照", dlss: "demo",
+      desc: "媒体将 NVIDIA GTC 2026 的 EA SPORTS FC 演示片段识别为本作。演示可用于对照球员近景与球场光照。",
+    },
+    {
+      id: "fallout-4", cover: "fallout-4.jpg", name: "辐射 4", aliases: ["Fallout 4", "FO4", "Fallout 4 RTX", "辐射4 RTX"],
+      genre: "角色扮演", art: "urban", focus: "动力装甲反光与衣料阴影", dlss: "demo",
+      desc: "NVIDIA 展示了 Fallout 4 RTX 社区模组中的神经渲染效果，画面对比可关注头盔反光和衣料细节。模组目前处于早期体验阶段。",
+    },
+    {
+      id: "fallout-new-vegas", cover: "fallout-new-vegas.jpg", name: "辐射：新维加斯", aliases: ["Fallout: New Vegas", "FNV", "New Vegas RTX", "辐射拉斯维加斯"],
+      genre: "角色扮演", art: "desert", focus: "沙漠日照与霓虹灯", dlss: "remix",
+      desc: "New Vegas RTX 社区模组已提供神经渲染选项，默认关闭。可固定同一机位观察沙漠日照或夜间霓虹灯。分享时注明模组版本。",
+    },
+    {
+      id: "mirrors-edge", cover: "mirrors-edge.jpg", name: "镜之边缘", aliases: ["Mirror's Edge", "Mirror’s Edge", "Mirror's Edge RTX", "镜之边缘2008"],
+      genre: "动作冒险", art: "urban", focus: "屋顶反光与接触阴影", dlss: "remix",
+      desc: "NVIDIA 展示了基于 2008 年首作的 RTX Remix 社区模组，公开版本也包含神经渲染。可对比滑索附近的光照以及手套和衣物的阴影。",
     },
   ];
 

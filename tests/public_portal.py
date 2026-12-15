@@ -180,7 +180,7 @@ def check_public(browser, width, mode):
         nav_name = "主导航" if width >= 768 else "底部导航"
         feedback_entry = page.get_by_role("navigation", name=nav_name).get_by_role("link", name="留言板", exact=True)
         expect(feedback_entry).to_have_attribute("href", "./issues.html?board=feedback")
-        assert page.evaluate("""() => !NRData.preview && !NRStore.logged && NRData.games.length === 36 &&
+        assert page.evaluate("""() => !NRData.preview && !NRStore.logged && NRData.games.length === 42 &&
             !NRData.configs.length && !NRData.guides.length && !NRData.links.length &&
             !NRData.topics.length && !Object.keys(NRData.comments).length &&
             NRStore.find("topic/999") == null && NRStore.find("topic/43") == null""")
@@ -259,12 +259,12 @@ def check_public(browser, width, mode):
             for route in ["links", "configs", "guides", "search"]:
                 visit(route)
             games = set()
-            for n in [1, 2, 3]:
+            for n, count in enumerate((12, 12, 12, 6), start=1):
                 visit(f"games?page={n}")
                 cards = page.locator(".game-card")
-                expect(cards).to_have_count(12)
+                expect(cards).to_have_count(count)
                 games.update(cards.evaluate_all("cards => cards.map(c => c.hash)"))
-            assert len(games) == 36
+            assert len(games) == 42
             assert not detail_reads and not failures, (detail_reads, failures)
 
             # Direct topic links cannot open pull requests, closed posts, or feedback.

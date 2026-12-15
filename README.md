@@ -45,15 +45,21 @@ python3 -B preview.py
 
 ## 游戏库
 
-[游戏库](https://nr.config.klang.top/#/games) 收录 36 款游戏。列表显示游戏封面和名称，打开游戏即可浏览相关帖子或为该游戏发帖。
+[游戏库](https://nr.config.klang.top/#/games) 收录 42 款游戏。列表显示游戏封面和名称，打开游戏即可浏览相关帖子或为该游戏发帖。
 
 游戏库每页最多显示 12 款。输入中英文游戏名、简称或画面特点即可搜索整个游戏库，也可以用空格组合关键词，例如 `大表哥2 草甸`。修改或清空搜索会回到第一页。刷新页面或从详情返回时会保留页码和关键词。
 
 维护游戏库时在 `data.js` 的 `games` 中保留稳定的 `id`，以便关联帖子和游戏版本。常用别名可加入 `aliases`，用于搜索和匹配帖子里的游戏名。
 
+### DLSS 5 相关条目
+
+- 《地铁 2033 重制版》和《地铁：最后的曙光 重制版》标为「DLSS 5 媒体实测」。媒体在两作的 PC 次世代更新中发现了神经渲染选项，发行商补丁说明写的是 DLSS。 [OC3D 实测](https://overclock3d.net/news/software/metro-2033-last-light-redux-next-gen-adds-surprise-dlss-5-nr-update/) · [发行商补丁说明](https://www.deepsilver.com/games/metro2039/news/metro-redux-next-gen-update-everything-that-s-changed)
+- 《辐射：新维加斯》和《镜之边缘》首作可通过公开的社区模组体验神经渲染。 [New Vegas RTX 发布讨论](https://www.reddit.com/r/FalloutMods/comments/1x90u02/fnv_fallout_new_vegas_rtx_has_released_rtx_remix/) · [Mirror’s Edge RTX 发布页](https://github.com/softsoundd/dxvk-remix-mirrorsedge/releases)
+- 《EA SPORTS FC 26》和《辐射 4》标为「DLSS 5 技术演示」。现场媒体将 NVIDIA 的足球演示识别为 FC 26。《辐射 4》的画面对比来自仍在早期体验阶段的 Fallout 4 RTX 社区模组。 [GTC 演示](https://www.youtube.com/watch?v=S0X4-1eQ55Q) · [现场报道](https://www.tomsguide.com/computing/live/nvidia-gtc-2026-live) · [NVIDIA 模组对比](https://www.nvidia.com/en-us/geforce/news/dlss-5-faster-ai-model-hogwarts-legacy-rtx-spark-laptops/) · [早期体验报道](https://www.dsogaming.com/mods/fallout-4-rtx-path-tracing-mod-released-in-early-access/)
+
 ### 封面资源
 
-[独立封面仓库](https://github.com/pangyuworld/nr-game-covers/tree/main/covers)保存 36 张横版原图，以游戏 ID 命名，保留 JPG、WebP 或 PNG 格式。19 张来自[咸鱼单机](https://www.xianyudanji.gg/pcdj)，其余来自 Steam 商店、游戏官网和 NVIDIA。[资源清单](https://github.com/pangyuworld/nr-game-covers/blob/main/covers/manifest.json) 记录来源、尺寸、字节数、SHA-256 校验值及版本备注。图片使用许可请向相应权利人核实。
+[独立封面仓库](https://github.com/pangyuworld/nr-game-covers/tree/main/covers)保存 42 张横版原图，以游戏 ID 命名，保留 JPG、WebP 或 PNG 格式。19 张来自[咸鱼单机](https://www.xianyudanji.gg/pcdj)，其余来自 Steam 商店、游戏官网和 NVIDIA。[资源清单](https://github.com/pangyuworld/nr-game-covers/blob/main/covers/manifest.json) 记录来源、尺寸、字节数、SHA-256 校验值及版本备注。图片使用许可请向相应权利人核实。
 
 首页、配置列表、搜索结果和游戏库共用一套封面。图片随浏览按需加载，加载失败时回退到插画。
 

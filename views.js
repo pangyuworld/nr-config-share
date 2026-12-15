@@ -67,7 +67,7 @@ window.NRViews = (() => {
   const badge = (value, tone = 0) => `<span class="badge tone-${tone}">${esc(value)}</span>`;
   const face = (value, tone = 0) => `<span class="avatar tone-${tone}" aria-hidden="true">${esc(Array.from(value)[0])}</span>`;
   const square = (key, tone) => `<span class="square tone-${tone}">${icon(key,22)}</span>`;
-  const coverRevision = "a73a9acc5c1134b024e05013cc5931c6443e8cc5";
+  const coverRevision = "234109e0d47c77426f386b5fd5ffd70228462891";
   const localCovers = ["127.0.0.1","localhost","[::1]"].includes(location.hostname);
   const coverRoot = `https://raw.githubusercontent.com/pangyuworld/nr-game-covers/${coverRevision}/covers/`;
 
@@ -358,8 +358,11 @@ window.NRViews = (() => {
   const postMatches = (q,p) => !q || matches(q,p.title,p.author,p.tags,p.category,setupTagNames(p),localPreview ? [p.body,p.code] : []) ||
     gameMatches(q,getGame(p.game));
 
-  const dlssLabels = { native: "原生DLSS5", remix: "DLSS5 Remix", announced: "DLSS 5 已公布" };
-  const dlssLive = game => game.dlss === "native" || game.dlss === "remix";
+  const dlssLabels = {
+    native: "原生DLSS5", remix: "DLSS5 Remix", announced: "DLSS 5 已公布",
+    reported: "DLSS 5 媒体实测", demo: "DLSS 5 技术演示",
+  };
+  const dlssLive = game => ["native", "remix", "reported"].includes(game.dlss);
   const gameSearch = (q,game) => gameMatches(q,game) || matches(q,game.genre,game.focus,game.presets);
   function globalGameSearch(q,game) {
     if (q === "dlss" || q === "dlss5" || q === "dlss5已上线") return dlssLive(game);
