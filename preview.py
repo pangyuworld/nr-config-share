@@ -13,7 +13,7 @@ ASSETS = {
     "index.html", "logo.svg", "brand.css", "styles.css", "editor.css",
     "markdown-it.min.js", "markdown-it.LICENSE.txt", "post-tags.js",
     "data.js", "art.js", "issue-files.js", "store.js", "editor.js", "views.js", "portal.js", "cover-worker.js",
-    "config.js", "post-likes.js", "site-nav.js",
+    "config.js", "github-auth.js", "portal-post.js", "post-likes.js", "site-nav.js",
 }
 BOARD_ASSETS = {"issues.html", "issues.css", "app.js"}
 COVERS = ROOT.parent / "nr-game-covers" / "covers"
