@@ -221,6 +221,44 @@ window.PostTags = (() => {
     };
     renderer.renderer.rules.image = (tokens, index, options, env, self) =>
       renderer.utils.escapeHtml(self.renderInlineAsText(tokens[index].children, options, env));
+    // Translate markdown-it's table alignment to classes for the local style policy.
+    const tableCell = (tokens, index, options, env, self) => {
+      const cell = tokens[index];
+      const style = cell.attrIndex("style");
+      if (style !== -1) {
+        const align = /^text-align:(left|center|right)$/.exec(cell.attrGet("style"));
+        cell.attrs.splice(style, 1);
+        if (align) cell.attrSet("class", "align-" + align[1]);
+      }
+      return self.renderToken(tokens, index, options);
+    };
+    renderer.renderer.rules.th_open = tableCell;
+    renderer.renderer.rules.td_open = tableCell;
+  }
+
+  // Put the dedicated block first so unfinished Markdown in the description
+  // (such as a pasted log with an open fence) cannot swallow the style code.
+  function formatStyleCode(body, code) {
+    if (!code?.trim()) return body;
+    let width = 3;
+    for (const run of code.matchAll(/`{3,}/g)) width = Math.max(width, run[0].length + 1);
+    const fence = "`".repeat(width);
+    return fence + "optiscalernr\n" + code + "\n" + fence + "\n\n" + body;
+  }
+
+  function splitStyleCode({ body = "", code = "" }) {
+    // Earlier local posts and drafts have a separate code field.
+    if (code || !renderer || !/optiscalernr/i.test(body)) return { body, code };
+    const block = renderer.parse(body, {}).find(token => token.type === "fence" &&
+      token.level === 0 && token.info.trim().toLowerCase() === "optiscalernr");
+    if (!block || !block.content.trim()) return { body, code: "" };
+    const lines = body.split(/\r\n?|\n/);
+    const [start, end] = block.map;
+    // Markdown also accepts an unfinished fence through EOF. Leave that in the text.
+    const closing = /^ {0,3}(`+|~+)[ \t]*$/.exec(lines[end - 1]);
+    if (!closing?.[1].startsWith(block.markup)) return { body, code: "" };
+    lines.splice(start, end - start + (lines[end] === "" ? 1 : 0));
+    return { body: lines.join("\n"), code: block.content.replace(/\n$/, "") };
   }
 
   function renderMarkdown(element, markdown) {
@@ -228,5 +266,6 @@ window.PostTags = (() => {
     else element.textContent = markdown;
   }
 
-  return Object.freeze({ PRESETS, tagKey, uniqueTags, parseFrontMatter, formatIssueBody, renderMarkdown });
+  return Object.freeze({ PRESETS, tagKey, uniqueTags, parseFrontMatter, formatIssueBody,
+    formatStyleCode, splitStyleCode, renderMarkdown });
 })();

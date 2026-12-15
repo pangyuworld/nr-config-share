@@ -1,8 +1,97 @@
-# nr-config-share
+# OptiScalerNR 风格码社区
+
+[论坛门户](https://pangyuworld.github.io/nr-config-share/)展示教程、大神特调、游戏库和社区讨论。门户中的帖子和评论为体验数据，模拟登录和新增内容仅保存在当前浏览器。要查看、发布或回复公开帖子，请从「社区讨论」进入 [GitHub 公开讨论](https://pangyuworld.github.io/nr-config-share/issues.html)。
+
+## 本地运行
+
+在项目根目录执行以下命令，然后打开[本机首页](http://127.0.0.1:8173/)。首次预览时将[游戏封面仓库](https://github.com/pangyuworld/nr-game-covers)克隆到论坛的同级目录。已有该目录时只需运行最后一行。
+
+```sh
+git clone https://github.com/pangyuworld/nr-game-covers.git ../nr-game-covers
+python3 -B preview.py
+```
+
+端口被占用时可加 `--port 8180`。服务只监听 `127.0.0.1`，仅提供门户使用的静态文件。按 Ctrl+C 停止。手机布局可用浏览器的响应式视图在 767 像素及以下预览。
+
+## 体验路径
+
+- 从首页进入「游戏库」，选择一款游戏，浏览配置和相关帖子。点「在本游戏发帖」会自动带入游戏。
+- 在搜索中输入 `CP2077`、`黑猴` 或 `NR-2077`。配置详情可切换原图与调色效果、放大对比、复制示例码。「电脑上用」提供可在另一份本地示例中查询的配置编号。以 `NR-DEMO` 开头的示例码无法导入游戏。
+- 帖子、教程和配置各有独立评论区。首次提交会模拟登录，确认后才保存。可预览 Markdown、恢复草稿、编辑自己的帖子，或定位一条回复所引用的评论。图片按钮仅作预留。
+- 在任意分类发帖时，可展开「风格码」，直接粘贴 OptiScalerNR 风格码。预览和帖子详情都能一键复制完整原码，也可点左侧箭头查看内容。留空时不显示风格码，切换分类不会丢失已填内容。
+- 发帖时可展开「主机配置与软件版本」，填写显卡、处理器、内存、分辨率、OptiScalerNR 版本、游戏版本、显卡驱动版本和操作系统。每项均可留空，支持自行输入，独立于原有的 12 个自定义标签。帖子只显示作者填写的项目。点击「运行环境」中的标签可以筛选相同配置，也可以在社区讨论搜索型号或版本。
+- 发布新帖后，浏览器通过 `localStorage` 保存本次配置。下次发帖自动带入，游戏版本按关联游戏分别保存。勾选「本帖不附带配置」可跳过这一次，保留之前记住的配置。草稿和旧帖保留各自的内容，编辑旧帖不会改写下次发帖的默认值。
+- 手机版默认使用「单手门户」。从「更多」切换为「紧凑论坛」，点右上角的个人图标可切回。
+- 友情链接使用本地内容演示。未开放的合作入口不会跳转。
+
+示例数据在 `data.js`，本地新增数据、模拟登录状态和显示偏好使用 `nr.local.v1` 保存，草稿键以 `nr:editor:v1:` 开头。数据仅保存在当前浏览器的同一来源下，切换端口或浏览器将看到另一份数据。要重置本地体验，可在浏览器中只清除该预览地址的站点数据。
+
+## 帖子中的风格码
+
+草稿和帖子都把风格码保存在 Markdown 正文中，使用标记为 `optiscalernr` 的围栏代码块。示例中的 `NR-DEMO` 仅用于演示复制流程。
+
+````markdown
+```optiscalernr
+NR-DEMO-PLAYER-RAIN-101
+```
+
+适合夜间雨景，建议用同一机位比较霓虹灯的高光细节。
+````
+
+编辑时自动将风格码和说明文字分别填回表单。清空风格码并保存即可删除该代码块，正文里的其他代码块保留。旧版保存在 `code` 字段中的风格码仍可查看，在编辑保存后转成 Markdown。若浏览器未允许写入剪贴板，页面会选中完整原码供手动复制。
+
+## 游戏库
+
+[本机游戏库](http://127.0.0.1:8173/#/games) 收录 36 款游戏，按 2026 年 12 月 15 日核对的资料整理。每款游戏都有画面对比建议。收录不代表已实机测试或已提供风格码。站内仍只有 3 套演示配置。
+
+游戏库每页最多显示 12 款。输入中英文游戏名、简称或画面特点即可搜索整个游戏库，也可以用空格组合关键词，例如 `大表哥2 草甸`。修改或清空搜索会回到第一页。刷新页面或从详情返回时会保留页码和关键词。游戏库不提供筛选项，大神特调和 DLSS 5 标签仅用于展示。
+
+- 大神特调 对应 [OptiScalerNR（现名 RedOtter）的 9 个游戏预设分类](https://github.com/TheAutomatic/dlss-5-amd-project/blob/f88983f2a1738a250051984415136134595485be/tools/install/launcher/BuiltInAsiPresets.cs#L95-L108)。详情只概括预设方向。
+- 通用参考 包括本站另选的 27 款游戏。详情列出[通用预设的五个性能档位](https://github.com/TheAutomatic/dlss-5-amd-project/blob/f88983f2a1738a250051984415136134595485be/tools/linux/launcher/web/filter-presets.json)，实际可用性取决于游戏与版本。
+- 工具安装状态和游戏来源参考[启动器游戏库筛选](https://github.com/TheAutomatic/dlss-5-amd-project/blob/f88983f2a1738a250051984415136134595485be/tools/install/launcher/MainWindow.cs#L1725-L1740)。在游戏详情点「标记本机状态」，手动记录是否安装工具及 Steam、XBOX、Epic 或手动添加等来源。两项均改回「未标记」即可清除。记录只保存在本地，网站不扫描设备。
+
+DLSS 5 单独按 NVIDIA 对 3D 引导神经网络渲染的公告标记，不能凭游戏有特调、支持超分辨率或支持帧生成来判断。以下链接只用于核对资料，预览站点不会请求外部数据。
+
+| DLSS 5 状态 | 条目数 | 核对依据 |
+| --- | ---: | --- |
+| 原生DLSS5 | 4 | [燕云十六声、霍格沃茨之遗、NBA 2K27、战争雷霆](https://www.nvidia.cn/geforce/news/where-winds-meet-dlss-5-3d-guided-neural-rendering-out-now/)。 |
+| DLSS5 Remix | 2 | [传送门 RTX 版和半衰期 2 RTX 试玩版](https://www.nvidia.com/en-us/geforce/news/remix-1-6-dlss-5-comfyui-2-0-minecraft-rtx-beta/)，仅限列出的版本。 |
+| 已公布 | 14 | [首批公布名单](https://www.nvidia.cn/geforce/news/dlss5-breakthrough-in-visual-fidelity-for-games/)中另 13 款及 [Atomic Heart: The CUBE](https://www.nvidia.com/en-us/geforce/news/atomic-heart-the-cube-exodus-demo-geforce-rtx-geforce-now-rtx-spark-dlss/)。仅确认接入计划。 |
+| 未标注 | 16 | 暂未确认支持情况，卡片和详情不显示 DLSS 5 标签。 |
+
+维护游戏库时在 `data.js` 的 `games` 中保留稳定的 `id`，以便关联帖子、版本和本机记录。首个 `aliases` 作为副标题。仅有专属预设分类时填写 `presets`，核对 NVIDIA 公告后再写 `dlss`。游戏直接接入用 `native`，通过 RTX Remix 接入用 `remix` 并注明适用版本 `edition`，仅公布计划用 `announced`，未核实时留空。资料有变时同步更新 `catalogueDate`、上表和验收脚本。
+
+### 封面资源
+
+[独立封面仓库](https://github.com/pangyuworld/nr-game-covers/tree/main/covers)保存 36 张横版原图，以游戏 ID 命名，保留 JPG、WebP 或 PNG 格式。19 张来自[咸鱼单机](https://www.xianyudanji.gg/pcdj)，其余来自 Steam 商店、游戏官网和 NVIDIA。[资源清单](https://github.com/pangyuworld/nr-game-covers/blob/main/covers/manifest.json) 记录来源、尺寸、字节数、SHA-256 校验值及版本备注。图片使用许可请向相应权利人核实。
+
+首页、配置列表、搜索结果、游戏库和游戏详情共用一套封面。图片随浏览按需加载，加载失败时回退到插画。
+
+- **本机预览**使用 `preview.py` 将 `/assets/game-covers/` 映射到同级的 `../nr-game-covers/covers/`，不请求 GitHub。图片地址带有版本号，浏览器可缓存一年。页面、脚本和样式继续使用 `no-store`。在本机调试同名图片且还未更新版本号时，可强制刷新查看改动。
+- **HTTPS 静态站点**从 GitHub Raw 加载固定提交的封面。`cover-worker.js` 只缓存该版本成功返回的封面，命中缓存时无需再次访问 GitHub。新版本启用后会清理本项目旧版封面缓存。浏览器不支持 Service Worker 或禁用缓存时仍可直接加载图片。清理站点数据或浏览器回收空间后，访问相应游戏会重新下载封面。
+
+更新时先在封面仓库提交图片和清单并推送，核对公开图片地址可用后，将 `views.js` 的 `coverRevision` 更新为该次提交的完整 SHA。若文件名变化，同步更新 `data.js` 的 `cover` 字段。新增文件后重启本地预览服务。发布论坛时将 `cover-worker.js` 与 `index.html` 放在同一目录。
+
+## 本地验收
+
+已安装 Python Playwright 和对应浏览器的环境可执行以下命令。省略浏览器参数时只运行 Chromium。
+
+```sh
+python3 -B tests/local_portal.py chromium webkit
+```
+
+脚本在临时本机端口启动同一套静态服务，使用独立浏览器环境验证封面缓存、导航、搜索、筛选、游戏标签展示与本机记录、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
+
+## GitHub 公开讨论
+
+`issues.html` 使用原有的 `app.js`、`config.js` 和 Issue 同步流程。GitHub 登录回调仍返回项目根地址，由门户转回公开讨论页。离线预览服务仅提供新版门户。
+
+<details>
+<summary>公开讨论页接入与部署说明</summary>
 
 ## OptiScalerNR 风格码社区
 
-这里用于分享政宗SAMA 的 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。社区只展示开放帖子，可以按标签筛选并展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开社区](https://pangyuworld.github.io/nr-config-share/)
+这里用于分享 OptiScalerNR 风格码和讨论软件使用。帖子保存在本仓库的 GitHub Issues 中。社区只展示开放帖子，可以按标签筛选并展开查看 Markdown 正文。浏览和发布都无需手动填写个人访问令牌。[打开公开讨论](https://pangyuworld.github.io/nr-config-share/issues.html)
 
 ### 发布与标签
 
@@ -72,3 +161,5 @@ python -m http.server 8000 --bind 127.0.0.1
 ```
 
 服务器启动后，在浏览器查看页面。[打开本地预览](http://127.0.0.1:8000/)
+
+</details>

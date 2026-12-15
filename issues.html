@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com https://cloud1-d6gxfz7i384fc69bb-1544986233.ap-shanghai.app.tcloudbase.com https://1544986233-cmor512o7l.ap-hongkong.tencentscf.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f8f7fa">
+  <title>OptiScalerNR 风格码社区</title>
+  <link rel="stylesheet" href="./issues.css">
+  <script src="./config.js?v=7" defer></script>
+  <script src="./markdown-it.min.js" defer></script>
+  <script src="./post-tags.js" defer></script>
+  <script src="./app.js?v=14" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="site-brand" href="./" aria-label="OptiScalerNR 风格码社区首页">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        <span>OptiScaler<span class="brand-suffix">NR</span></span>
+      </a>
+      <span id="repo-name" class="visually-hidden"></span>
+      <div class="header-account">
+        <a id="repo-link" class="repo-link" target="_blank" rel="noopener noreferrer" hidden>社区仓库<span aria-hidden="true"> ↗</span></a>
+        <span id="github-auth-status" class="account-status" role="status" hidden></span>
+        <button id="github-login" class="button button-account" type="button" hidden>GitHub 登录</button>
+        <button id="github-logout" class="button button-account" type="button" hidden>退出站点登录</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="board" class="shell main">
+    <section class="hero" aria-labelledby="community-heading">
+      <div class="hero-copy">
+        <p class="hero-credit">GitHub 公开讨论</p>
+        <h1 id="community-heading">风格码社区</h1>
+        <p class="hero-intro">分享风格码，交流画面调校和软件用法。</p>
+        <a id="compose-shortcut" class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="hero-grid"></span>
+        <span class="hero-orbit hero-orbit-outer"></span>
+        <span class="hero-orbit hero-orbit-inner"></span>
+        <span class="hero-prism">
+          <i></i><i></i><i></i><i></i>
+        </span>
+      </div>
+    </section>
+
+    <div class="board">
+      <section class="issues-section" aria-labelledby="issues-heading">
+        <header class="section-header">
+          <h2 id="issues-heading">社区帖子</h2>
+          <div class="filters">
+            <button id="reload" class="button" type="button">
+              <span class="refresh-icon" aria-hidden="true">↻</span>刷新
+            </button>
+          </div>
+        </header>
+        <div id="tag-filters" class="tag-filters" role="group" aria-label="帖子标签筛选"></div>
+        <div id="issue-list" class="issue-list"></div>
+        <p id="list-status" class="feedback list-status" role="status">正在加载帖子…</p>
+        <button id="load-more" class="button load-more" type="button" hidden>加载更多</button>
+      </section>
+
+      <section id="compose" class="compose-section" aria-labelledby="compose-heading">
+        <h2 id="compose-heading">发布帖子</h2>
+        <form id="compose-form">
+          <div class="form-field">
+            <label for="issue-title">标题</label>
+            <input id="issue-title" class="control" type="text" maxlength="256" placeholder="给帖子取个标题" required>
+          </div>
+          <fieldset class="form-field tags-field">
+            <legend>预设标签</legend>
+            <div id="preset-tags" class="preset-tags"></div>
+          </fieldset>
+          <div class="form-field">
+            <label for="related-game">相关游戏 <span class="optional">选填</span></label>
+            <input id="related-game" class="control" type="text" maxlength="100" placeholder="如 赛博朋克 2077" aria-describedby="tag-error">
+          </div>
+          <div class="form-field">
+            <label for="custom-tags">自定义标签 <span class="optional">选填</span></label>
+            <input id="custom-tags" class="control" type="text" maxlength="400" placeholder="如 DLSS、锐化" aria-describedby="tag-input-help tag-error">
+            <p id="tag-input-help" class="field-hint">多个标签用逗号或顿号分隔。</p>
+            <p id="tag-error" class="feedback tag-error" role="status"></p>
+          </div>
+          <div class="form-field">
+            <label for="issue-body">正文 <span class="optional">Markdown</span></label>
+            <textarea id="issue-body" class="control" rows="6" maxlength="65536" placeholder="分享你的风格码，或写下想讨论的问题"></textarea>
+          </div>
+          <details class="tag-guide">
+            <summary>Markdown 头部格式</summary>
+            <p>也可以在正文开头填写相关游戏和标签。</p>
+            <pre>---
+game: "赛博朋克 2077"
+tags: ["风格码分享", "DLSS"]
+---</pre>
+          </details>
+          <p id="compose-help" class="field-hint compose-help" hidden></p>
+          <button id="submit-issue" class="button button-primary" type="submit" aria-describedby="compose-help" disabled>提交 Issue</button>
+          <p id="submit-status" class="feedback" role="status"></p>
+        </form>
+      </section>
+
+      <section id="auth-test" class="compose-section" aria-labelledby="auth-test-heading" hidden>
+        <h2 id="auth-test-heading">GitHub 登录测试</h2>
+        <p id="auth-test-region" class="field-hint"></p>
+        <p id="auth-test-status" class="feedback" role="status"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
