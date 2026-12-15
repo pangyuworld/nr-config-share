@@ -72,7 +72,7 @@ def public_issues(repository_path, token):
         comments = []
         if issue.get("comments") != 0:
             comments = list(public_comments(f"{issues_path}/{number}", token))
-        yield {
+        item = {
             "number": number,
             "title": issue["title"],
             "body": issue.get("body"),
@@ -82,6 +82,11 @@ def public_issues(repository_path, token):
             "labels": [{"name": label["name"]} for label in issue["labels"]],
             "comments": comments,
         }
+        reactions = issue.get("reactions")
+        count = reactions.get("+1") if isinstance(reactions, dict) else None
+        if type(count) is int and count >= 0:
+            item["likeCount"] = count
+        yield item
 
 
 def main(output_path):

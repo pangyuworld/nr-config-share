@@ -3,10 +3,6 @@
 // 游戏库为手工核对的静态目录。
 window.NRData = (() => {
   // Only explicit NVIDIA announcements receive a status. Presets are a separate index.
-  const catalogueDate = "2026-12-15";
-  const performanceTiers = ["原生", "质量", "平衡", "性能", "超级性能"];
-  const gameSources = ["Steam", "XBOX", "Epic", "Manual"];
-  // The first alias is also shown under the title on the game page.
   const games = [
     {
       id: "wwm", cover: "wwm.jpg", name: "燕云十六声", aliases: ["Where Winds Meet", "WWM", "燕云", "yysls"],
@@ -69,12 +65,12 @@ window.NRData = (() => {
     },
     {
       id: "portal-rtx", cover: "portal-rtx.jpg", name: "传送门 RTX 版", aliases: ["Portal with RTX", "Portal RTX", "传送门光追版"],
-      genre: "动作冒险", art: "portal", focus: "发光面与间接光", dlss: "remix", edition: "仅限 Portal with RTX",
+      genre: "动作冒险", art: "portal", focus: "发光面与间接光", dlss: "remix",
       desc: "固定在测试室的转角，观察发光面照亮白墙的范围，以及玻璃和地砖上反射的变化。",
     },
     {
       id: "hl2-rtx", cover: "hl2-rtx.jpg", name: "半衰期 2 RTX 试玩版", aliases: ["Half-Life 2 RTX Demo", "半条命 2", "HL2 RTX", "半衰期2"],
-      genre: "动作冒险", art: "pines", focus: "雾气与室内阴影", dlss: "remix", edition: "仅限 Half-Life 2 RTX Demo",
+      genre: "动作冒险", art: "pines", focus: "雾气与室内阴影", dlss: "remix",
       desc: "在试玩版里选一处从户外进入室内的门廊，比较雾中的远景和角落细节，保留原始亮度作参照。",
     },
     {
@@ -213,7 +209,7 @@ window.NRData = (() => {
   ];
 
   return {
-    preview: false, games, categories, setupFields, catalogueDate, performanceTiers, gameSources,
+    preview: false, games, categories, setupFields,
     configs: [], guides: [], topics: [], comments: {}, links: [],
   };
 })();

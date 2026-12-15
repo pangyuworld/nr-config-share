@@ -128,6 +128,15 @@
       });
     }
     if (editing) mountPost();
+    const like = main.querySelector("[data-post-like]");
+    if (like) {
+      const issueNumber = Number(route.id);
+      unmount = window.PostLikes.mount(like, {
+        issueNumber,
+        count: route.entry.likeCount,
+        login: () => location.assign(`./issues.html?like=${issueNumber}&from=portal`),
+      });
+    }
     const saved = history.state;
     main.querySelectorAll("details").forEach((el,i) => {
       if (saved?.sections?.[i] != null) el.open = saved.sections[i];
@@ -283,18 +292,6 @@
       const step = 6;
       filter("count",String(Math.max(step,Number(route.params.get("count")) || step)+step));
     },
-    "library-info": () => openPanel(view.libraryInfo()),
-    record: () => openPanel(view.recordPanel(route.entry)),
-    "save-record"() {
-      const installed = panel.querySelector('[name="installed"]').value;
-      const source = panel.querySelector('[name="source"]').value;
-      if (!store.recordGame(route.id,installed,source)) {
-        notice("本机记录保存失败，请检查浏览器存储权限");
-        return;
-      }
-      render(scrollY);
-      notice(installed || source ? "已更新本机记录" : "已清除本机记录");
-    },
     image: ({mode},el) => split(el.closest(".picture-wrap").querySelector("input"),[100,50,0][Number(mode)]),
     expand(_,el) {
       const value = Number(el.closest(".compare").querySelector("input").value);
@@ -352,11 +349,10 @@
   window.addEventListener("popstate", () => render(history.state?.y || 0));
   render(history.state?.y || 0);
   if (!localPreview && route.type !== "write") store.loadIssues().then(() => {
-    // Only update the parts that depend on the snapshot. Keep inputs, focus,
-    // scroll position and any open game library dialog intact.
+    // Only update the parts that depend on the snapshot, preserving focus and scroll position.
     if (route.type === "topic") return render(history.state?.y || 0);
     if (!route.valid) return;
-    if (["search","games","forum"].includes(route.type)) {
+    if (["search","forum"].includes(route.type)) {
       if (route.type === "forum") {
         main.querySelector('[data-filter="tag"]').outerHTML = view.forumTagFilter(store.topics(),route.params);
         main.querySelector(".filters").hidden = !store.topics().length;

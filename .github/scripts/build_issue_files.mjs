@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Use the same setup fields and Markdown metadata parser as the browser.
-// No renderer is loaded. Issue text is passed only to parseFrontMatter.
+// No renderer is loaded. Only read the issue's routing marker and metadata.
 globalThis.window = {};
 await import("../../data.js");
 await import("../../post-tags.js");
@@ -60,7 +60,7 @@ function build(input, output) {
   let detailBytes = 0;
   for (const issue of issues) {
     if (issue?.state === "closed" || (issue && Object.hasOwn(issue, "pull_request"))) continue;
-    const { number, state, title, created_at, labels, body } = issue ?? {};
+    const { number, state, title, created_at, labels, body, likeCount } = issue ?? {};
     if (state !== "open" || !validId(number) || typeof title !== "string" || !validDate(created_at) ||
         !Array.isArray(labels) || !labels.every(label => typeof label?.name === "string") ||
         !(body === null || typeof body === "string") || !Array.isArray(issue.comments)) {
@@ -77,10 +77,16 @@ function build(input, output) {
     const revision = createHash("sha256").update(JSON.stringify(detail)).digest("hex").slice(0, 16);
     detailBytes += writeJSON(join(directory, number + ".json"), { ...detail, revision, repository });
 
-    const { game, tags, setup = {} } = window.PostTags.parseFrontMatter(body);
+    const feedback = window.PostTags.isFeedback({ body, labels });
+    const { game, tags, setup = {} } = feedback ? { game: "", tags: [] } : window.PostTags.parseFrontMatter(body);
     const last_comment_at = comments.reduce((latest, comment) =>
       !latest || Date.parse(comment.created_at) > Date.parse(latest) ? comment.created_at : latest, null);
-    index.issues.push({ ...metadata, game, tags, setup, comments: comments.length, last_comment_at, revision });
+    // Reactions update the list count without invalidating cached post details.
+    const likes = !feedback && Number.isSafeInteger(likeCount) && likeCount >= 0 ? { likeCount } : {};
+    index.issues.push({
+      ...metadata, ...(feedback ? { kind: "feedback" } : {}), game, tags, setup,
+      ...likes, comments: comments.length, last_comment_at, revision,
+    });
   }
   const indexBytes = writeJSON(join(output, "issues.json"), index);
   console.log("Built %d issues, %d index bytes, %d total bytes.", index.issues.length, indexBytes, indexBytes + detailBytes);

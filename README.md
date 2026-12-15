@@ -8,11 +8,17 @@ A 卡玩家的 OptiScaler 交流社区。分享风格码，交流超分技术，
 
 从「发帖」或「写评论」进入 [GitHub 公开讨论](https://nr.config.klang.top/issues.html)，使用 GitHub 账号提交。在游戏详情发帖时会自动带入游戏名。门户会根据 Markdown 头部的 `game` 字段关联游戏，相同名称、ID 或唯一别名均可匹配。
 
+## 留言板
+
+从主导航进入留言板，可以提交平台功能建议和使用问题。填写标题和说明，首次提交时使用 GitHub 登录。留言在独立列表中公开展示，展开后可查看内容和追评。[打开留言板](https://nr.config.klang.top/issues.html?board=feedback)
+
+留言使用同一仓库的 GitHub Issues。站内提交的留言标题以 `[平台反馈]` 开头，便于研发在仓库的 Issues 中查找。同步根据正文第一行的 `<!-- nr:feedback -->` 或仓库 Issue 标签 `platform-feedback` 识别留言。维护者可用这个标签把现有 Issue 归入留言板。[查看仓库 Issues](https://github.com/pangyuworld/nr-config-share/issues)
+
 ## 公开内容与本地预览
 
 - 静态文件默认使用公开模式。`data.js` 仅包含游戏库、表单选项和空集合。浏览器旧版体验账号、帖子、草稿和评论不会进入公开列表。
 - 演示内容单独保存在本机的 `local-fixtures.js`，该文件被 Git 忽略。仅当文件存在时，`preview.py` 才将其附加到本机的 `data.js` 响应，并启用模拟登录和本地编辑器。公开页面不会请求这个文件。
-- 本地体验模式的帖子、评论和登录状态使用 `nr.local.v1` 保存，草稿键以 `nr:editor:v1:` 开头。公开模式只从旧版记录迁移布局与游戏标记，之后单独保存偏好。正式发帖与预览使用独立的配置记录。
+- 本地体验模式的帖子、评论和登录状态使用 `nr.local.v1` 保存，草稿键以 `nr:editor:v1:` 开头。公开模式单独保存布局偏好。正式发帖与预览使用独立的配置记录。
 
 ## 本地运行
 
@@ -23,7 +29,7 @@ git clone https://github.com/pangyuworld/nr-game-covers.git ../nr-game-covers
 python3 -B preview.py
 ```
 
-若希望保留本机演示数据，同时查看公开版式，可在另一终端运行 `python3 -B preview.py --no-demo --port 8174`，打开[本机公开版预览](http://127.0.0.1:8174/)。这个模式会读取 GitHub 的公开帖子，封面仍来自本机。
+若希望保留本机演示数据，同时查看公开版式和留言板，可在另一终端运行 `python3 -B preview.py --no-demo --port 8174`，打开[本机公开版预览](http://127.0.0.1:8174/)。这个模式会读取 GitHub 的公开帖子和留言，封面仍来自本机。
 
 端口被占用时可加 `--port 8180`。服务只监听 `127.0.0.1`，仅提供门户使用的静态文件。按 Ctrl+C 停止。手机布局可用浏览器的响应式视图在 767 像素及以下预览。
 
@@ -33,32 +39,23 @@ python3 -B preview.py
 - 「主机配置与软件版本」支持填写显卡、处理器、内存、分辨率、OptiScalerNR 版本、游戏版本、显卡驱动版本和操作系统。填写的项目会随帖子公开，不占用自定义标签数量。可在门户查看运行环境，筛选相同配置或搜索型号。
 - 发布成功后，浏览器通过 `localStorage` 记住配置，下次发帖自动带入。游戏版本按游戏分别保存。「本帖不附带配置」可跳过这一次，保留之前记住的配置。
 
+## 帖子点赞
+
+社区帖子列表展示 GitHub Issue 的 👍 数量。打开帖子并用 GitHub 登录后，可以点赞或取消，当前详情会更新为 GitHub 返回的结果。公开列表在现有 Issue 同步时更新赞数。点赞通过现有授权云函数提交，留言板沿用独立的留言和追评流程。
+
 ## 游戏库
 
-[游戏库](https://nr.config.klang.top/#/games) 收录 36 款游戏，按 2026 年 12 月 15 日核对的资料整理。每款游戏都有画面对比建议。收录不代表已实机测试或已提供风格码。
+[游戏库](https://nr.config.klang.top/#/games) 收录 36 款游戏。列表显示游戏封面和名称，打开游戏即可浏览相关帖子或为该游戏发帖。
 
-游戏库每页最多显示 12 款。输入中英文游戏名、简称或画面特点即可搜索整个游戏库，也可以用空格组合关键词，例如 `大表哥2 草甸`。修改或清空搜索会回到第一页。刷新页面或从详情返回时会保留页码和关键词。游戏库不提供筛选项，大神特调和 DLSS 5 标签仅用于展示。
+游戏库每页最多显示 12 款。输入中英文游戏名、简称或画面特点即可搜索整个游戏库，也可以用空格组合关键词，例如 `大表哥2 草甸`。修改或清空搜索会回到第一页。刷新页面或从详情返回时会保留页码和关键词。
 
-- 大神特调 对应 [OptiScalerNR（现名 RedOtter）的 9 个游戏预设分类](https://github.com/TheAutomatic/dlss-5-amd-project/blob/f88983f2a1738a250051984415136134595485be/tools/install/launcher/BuiltInAsiPresets.cs#L95-L108)。详情只概括预设方向。
-- 通用参考 包括本站另选的 27 款游戏。详情列出[通用预设的五个性能档位](https://github.com/TheAutomatic/dlss-5-amd-project/blob/f88983f2a1738a250051984415136134595485be/tools/linux/launcher/web/filter-presets.json)，实际可用性取决于游戏与版本。
-- 工具安装状态和游戏来源参考[启动器游戏库筛选](https://github.com/TheAutomatic/dlss-5-amd-project/blob/f88983f2a1738a250051984415136134595485be/tools/install/launcher/MainWindow.cs#L1725-L1740)。在游戏详情点「标记本机状态」，手动记录是否安装工具及 Steam、XBOX、Epic 或手动添加等来源。两项均改回「未标记」即可清除。记录只保存在本地，网站不扫描设备。
-
-DLSS 5 单独按 NVIDIA 对 3D 引导神经网络渲染的公告标记，不能凭游戏有特调、支持超分辨率或支持帧生成来判断。以下链接只用于核对资料，本机演示模式不会请求外部数据。
-
-| DLSS 5 状态 | 条目数 | 核对依据 |
-| --- | ---: | --- |
-| 原生DLSS5 | 4 | [燕云十六声、霍格沃茨之遗、NBA 2K27、战争雷霆](https://www.nvidia.cn/geforce/news/where-winds-meet-dlss-5-3d-guided-neural-rendering-out-now/)。 |
-| DLSS5 Remix | 2 | [传送门 RTX 版和半衰期 2 RTX 试玩版](https://www.nvidia.com/en-us/geforce/news/remix-1-6-dlss-5-comfyui-2-0-minecraft-rtx-beta/)，仅限列出的版本。 |
-| 已公布 | 14 | [首批公布名单](https://www.nvidia.cn/geforce/news/dlss5-breakthrough-in-visual-fidelity-for-games/)中另 13 款及 [Atomic Heart: The CUBE](https://www.nvidia.com/en-us/geforce/news/atomic-heart-the-cube-exodus-demo-geforce-rtx-geforce-now-rtx-spark-dlss/)。仅确认接入计划。 |
-| 未标注 | 16 | 暂未确认支持情况，卡片和详情不显示 DLSS 5 标签。 |
-
-维护游戏库时在 `data.js` 的 `games` 中保留稳定的 `id`，以便关联帖子、版本和本机记录。首个 `aliases` 作为副标题。仅有专属预设分类时填写 `presets`，核对 NVIDIA 公告后再写 `dlss`。游戏直接接入用 `native`，通过 RTX Remix 接入用 `remix` 并注明适用版本 `edition`，仅公布计划用 `announced`，未核实时留空。资料有变时同步更新 `catalogueDate`、上表和验收脚本。
+维护游戏库时在 `data.js` 的 `games` 中保留稳定的 `id`，以便关联帖子和游戏版本。常用别名可加入 `aliases`，用于搜索和匹配帖子里的游戏名。
 
 ### 封面资源
 
 [独立封面仓库](https://github.com/pangyuworld/nr-game-covers/tree/main/covers)保存 36 张横版原图，以游戏 ID 命名，保留 JPG、WebP 或 PNG 格式。19 张来自[咸鱼单机](https://www.xianyudanji.gg/pcdj)，其余来自 Steam 商店、游戏官网和 NVIDIA。[资源清单](https://github.com/pangyuworld/nr-game-covers/blob/main/covers/manifest.json) 记录来源、尺寸、字节数、SHA-256 校验值及版本备注。图片使用许可请向相应权利人核实。
 
-首页、配置列表、搜索结果、游戏库和游戏详情共用一套封面。图片随浏览按需加载，加载失败时回退到插画。
+首页、配置列表、搜索结果和游戏库共用一套封面。图片随浏览按需加载，加载失败时回退到插画。
 
 - **本机预览**使用 `preview.py` 将 `/assets/game-covers/` 映射到同级的 `../nr-game-covers/covers/`，不请求 GitHub。图片地址带有版本号，浏览器可缓存一年。页面、脚本和样式继续使用 `no-store`。在本机调试同名图片且还未更新版本号时，可强制刷新查看改动。
 - **HTTPS 静态站点**从 GitHub Raw 加载固定提交的封面。`cover-worker.js` 只缓存该版本成功返回的封面，命中缓存时无需再次访问 GitHub。新版本启用后会清理本项目旧版封面缓存。浏览器不支持 Service Worker 或禁用缓存时仍可直接加载图片。清理站点数据或浏览器回收空间后，访问相应游戏会重新下载封面。
@@ -70,16 +67,16 @@ DLSS 5 单独按 NVIDIA 对 3D 引导神经网络渲染的公告标记，不能�
 使用 Node.js 20 或更高版本运行生成器和公开页面测试。浏览器测试还需要 Python Playwright 和对应的浏览器，省略浏览器参数时只运行 Chromium。
 
 ```sh
-node --test tests/build_issue_files.mjs
+node --test tests/build_issue_files.mjs tests/post_likes_service.mjs
 python3 -B tests/public_portal.py chromium webkit
 python3 -B tests/local_portal.py chromium webkit
 ```
 
-第一条命令验证索引、单帖文件和版本号的生成，以及关闭帖子后的输出。第二条命令拦截网络请求，用生成器实际输出的文件验证列表只读索引、详情按需读取、重复打开、失败重试和旧快照兼容。第三条命令需要本机演示文件和同级封面仓库，在临时本机端口启动预览服务，使用独立浏览器环境验证封面缓存、导航、搜索、筛选、游戏标签展示与本机记录、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
+第一条命令验证公开索引、详情文件和点赞服务。第二条命令拦截网络请求，用生成器实际输出的文件验证留言和讨论分流、帖子点赞、列表只读索引、详情按需读取、失败重试和旧快照兼容。第三条命令需要本机演示文件和同级封面仓库，在临时本机端口启动预览服务，使用独立浏览器环境验证封面缓存、导航、搜索、按游戏查看帖子、手机布局切换、发帖编辑、评论回复和刷新恢复。缓存测试使用临时浏览器配置，统计连续两次打开游戏库时实际到达本地服务器的封面请求。常规浏览测试出现站外请求、异常响应、控制台错误或页面异常时会报错。
 
 ## GitHub 公开讨论
 
-`issues.html` 使用原有的 `app.js`、`config.js` 和 Issue 同步流程。GitHub 登录回调仍返回项目根地址，由门户转回公开讨论页。本机演示模式不接入 GitHub 登录。
+`issues.html` 为公开讨论和留言板共用 `app.js`、`config.js` 和 Issue 同步流程。GitHub 登录回调返回项目根地址，由门户转回原板块。本机演示模式不接入 GitHub 登录。
 
 <details>
 <summary>公开讨论页接入与部署说明</summary>
@@ -132,8 +129,8 @@ window.ISSUES_CONFIG = {
 
 | 文件 | 内容与读取时机 |
 | --- | --- |
-| `issues.json` | 第 2 版索引。列表显示标题、作者、发布时间、游戏、标签、配置、回复数和最后回复时间。公开搜索只查索引中的帖子信息和关联游戏，不搜索正文或风格码。 |
-| `issues/<编号>.json` | 单帖原始 Markdown 和可见评论。打开门户帖子、展开讨论页帖子或直达回复时才读取对应文件。 |
+| `issues.json` | 第 2 版索引。列表显示标题、作者、发布时间、游戏、标签、配置、回复数和最后回复时间。留言的索引项额外带有 `kind: "feedback"`。公开搜索只查索引中的讨论帖信息和关联游戏，不搜索正文或风格码。 |
+| `issues/<编号>.json` | 单条 Issue 的原始 Markdown 和可见评论。打开门户帖子、展开讨论或留言、直达回复时才读取对应文件。 |
 
 每篇帖子的 `revision` 随帖子或可见评论的内容变化。浏览器用该值区分缓存，同一页面重复打开时可复用已有详情。如果索引和详情版本不同，页面会提示重新加载。关帖后索引移除该帖，同时删除当前分支上的对应详情文件，重开后重新生成。旧提交仍保留在 Git 历史中。
 

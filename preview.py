@@ -13,8 +13,9 @@ ASSETS = {
     "index.html", "logo.svg", "brand.css", "styles.css", "editor.css",
     "markdown-it.min.js", "markdown-it.LICENSE.txt", "post-tags.js",
     "data.js", "art.js", "issue-files.js", "store.js", "editor.js", "views.js", "portal.js", "cover-worker.js",
+    "config.js", "post-likes.js",
 }
-BOARD_ASSETS = {"issues.html", "issues.css", "app.js", "config.js"}
+BOARD_ASSETS = {"issues.html", "issues.css", "app.js"}
 COVERS = ROOT.parent / "nr-game-covers" / "covers"
 COVER_FILES = {
     "/assets/game-covers/" + path.name: path for path in COVERS.glob("*")

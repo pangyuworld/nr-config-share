@@ -590,7 +590,7 @@ def check_navigation(page, base):
 
 
 def check_game_library(page, base):
-    """Exercise catalog pagination, whole-library search, local records and posting."""
+    """Exercise catalog pagination, whole-library search and game-specific posting."""
     library = base + "#/games"
     page.goto(library)
     cards = page.locator(".game-card")
@@ -604,6 +604,7 @@ def check_game_library(page, base):
         'select, [data-action="group"], [data-filter]:not([data-filter="q"])'
     )).to_have_count(0)
     expect(page.locator("#content")).not_to_contain_text("筛选")
+    expect(page.locator("#content").get_by_text("收录说明", exact=True)).to_have_count(0)
 
     def game_ids(total):
         expect(cards).to_have_count(total)
@@ -611,9 +612,8 @@ def check_game_library(page, base):
         assert len(set(ids)) == total, ids
         return set(ids)
 
-    # Check each visible page independently, including every cover and badge.
+    # Check every game's cover and verify that its name is the only card text.
     pages = []
-    badges = {}
     for number in range(1, 4):
         if number > 1:
             pager.locator("a").filter(has_text="下一页").click()
@@ -622,23 +622,15 @@ def check_game_library(page, base):
             expect(pager.locator("button").filter(has_text="上一页")).to_be_disabled()
         expect(current).to_have_text(str(number))
         pages.append(game_ids(12))
-        expect(cards.get_by_text("通用参考", exact=True)).to_have_count(0)
-        expect(cards.locator(".game-badges:empty")).to_have_count(0)
         for card in cards.all():
             game_id = card.get_attribute("href").split("/")[-1]
             check_cover(card.locator(".cover img"), base, game_id)
-            for label in card.locator(".game-badges .badge").all_text_contents():
-                badges.setdefault(label, set()).add(game_id)
+            name = card.locator("strong").inner_text().strip()
+            assert name and card.inner_text().strip() == name, game_id
         check_width(page)
     expect(pager.locator("button").filter(has_text="下一页")).to_be_disabled()
     games = set.union(*pages)
     assert len(games) == 36
-    tailored = {"wuwa", "nte", "cyberpunk", "fh6", "wwm", "fallendoll", "witcher3", "pbz", "silver-palace"}
-    assert len(badges["DLSS 5 已公布"]) == 14
-    native = {"wwm", "hogwarts", "nba2k27", "war-thunder"}
-    remix = {"portal-rtx", "hl2-rtx"}
-    for label, expected in [("大神特调", tailored), ("原生DLSS5", native), ("DLSS5 Remix", remix)]:
-        assert badges[label] == expected
 
     pager.locator("a").filter(has_text="上一页").click()
     expect(page).to_have_url(library + "?page=2")
@@ -652,10 +644,6 @@ def check_game_library(page, base):
     pager.get_by_text("1", exact=True).click()
     expect(page).to_have_url(library)
     assert game_ids(12) == pages[0]
-    page.get_by_role("button", name="收录说明").click()
-    dialog = page.get_by_role("dialog")
-    expect(dialog).to_contain_text("RedOtter")
-    dialog.get_by_role("button", name="关闭").click()
     # Ignore retired filters in old bookmarks and drop them from page links.
     page.goto(library + "?group=special&dlss=native&count=36&genre=武侠动作&installed=yes&source=Steam")
     expect(page.locator('[data-action="clear"]')).to_have_count(0)
@@ -691,43 +679,22 @@ def check_game_library(page, base):
     expect(pager).to_have_count(0)
     page.goto(library)
     assert game_ids(12) == pages[0]
-    for game, edition in (("portal-rtx", "Portal with RTX"), ("hl2-rtx", "Half-Life 2 RTX Demo")):
-        page.locator(f'.game-card[href="#/game/{game}"]').click()
-        expect(page.locator(".game-title .game-badges .badge")).to_have_text(["DLSS5 Remix"])
-        expect(page.locator(".support-line")).to_contain_text("仅限 " + edition)
-        check_cover(page.locator(".game-title .cover img"), base, game)
-        check_width(page)
-        page.go_back()
-        expect(page).to_have_url(library)
-    expect(page.locator('.game-card[href="#/game/cyberpunk"] .badge')).to_have_text(["大神特调"])
-    page.locator('.game-card[href="#/game/wukong"]').click()
-    expect(page.locator(".game-title")).to_be_visible()
-    expect(page.locator(".game-badges, .support-line")).to_have_count(0)
-    page.go_back()
-    expect(page).to_have_url(library)
     for query, game_id in [("地平线6", "fh6"), ("霍格沃茨之遗", "hogwarts"), ("燕云十六声", "wwm")]:
         search.fill(query)
         assert game_ids(1) == {game_id}
     cards.click()
     game_url = base + "#/game/wwm"
     expect(page).to_have_url(game_url)
-    expect(page.locator(".game-title .game-badges")).to_contain_text("原生DLSS5")
-    expect(page.locator(".support-line strong")).to_have_text("原生DLSS5")
-    record = page.locator('button[data-action="record"]:visible').first
-    record.click()
-    source = dialog.locator('select[name="source"]')
-    installed = dialog.locator('select[name="installed"]')
-    source.select_option("Steam")
-    installed.select_option("yes")
+    expect(page.locator(".game-title h1")).to_have_text("燕云十六声")
+    content = page.locator("#content")
+    expect(content.locator('.cover, .game-notes, .game-badges, .support-line, .config-row, '
+                           'a[href^="#/guide/"], [data-action="record"]')).to_have_count(0)
+    expect(content).not_to_contain_text(re.compile(r"画面对比建议|Where Winds Meet|通用档位|标记本机状态|原生DLSS5"))
+    discussions = content.locator("[data-discussions]")
+    expect(discussions.get_by_role("heading", name="玩家分享与讨论")).to_be_visible()
+    expect(discussions.locator(".empty")).to_contain_text("还没有讨论")
+    expect(discussions.locator(".topic-row")).to_have_count(0)
     check_width(page)
-    dialog.get_by_role("button", name="保存").click()
-    expect(dialog).to_be_hidden()
-    page.reload()
-    record.click()
-    expect(source).to_have_value("Steam")
-    expect(installed).to_have_value("yes")
-    page.keyboard.press("Escape")
-    expect(dialog).to_be_hidden()
 
     page.locator('a[href*="write?game=wwm"]:visible').first.click()
     editor = page.locator(".ed-post")
@@ -744,29 +711,18 @@ def check_game_library(page, base):
     topic_url = page.url
     page.locator('.article a[href="#/game/wwm"]').click()
     expect(page).to_have_url(game_url)
-    topic = page.locator(".topic-row").filter(has_text=title)
-    expect(topic).to_be_visible()
+    expect(discussions.locator(".topic-row")).to_have_count(1)
+    expect(discussions.locator(".topic-title")).to_have_text(title)
     page.locator('a[href="#/forum?game=wwm"]:visible').first.click()
     expect(page.locator('select[data-filter="game"]')).to_have_value("wwm")
-    topic.click()
+    page.locator(".topic-row").filter(has_text=title).click()
     expect(page).to_have_url(topic_url)
     page.reload()
     expect(page.get_by_role("heading", name=title)).to_be_visible()
 
-    # Local records still appear on cards without restricting the library.
-    page.goto(library + "?installed=no&source=Epic")
-    assert game_ids(12) == pages[0]
-    status = page.locator('.game-card[href="#/game/wwm"] .meta')
-    expect(status).to_contain_text("Steam")
-    expect(status).to_contain_text("已安装")
     page.goto(game_url)
-    record.click()
-    source.select_option("")
-    installed.select_option("")
-    dialog.get_by_role("button", name="保存").click()
     page.reload()
-    expect(record).to_have_text("标记本机状态")
-    expect(page.locator(".topic-row").filter(has_text=title)).to_be_visible()
+    expect(discussions.locator(".topic-title")).to_have_text(title)
     check_width(page)
 
 

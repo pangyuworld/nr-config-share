@@ -9,14 +9,15 @@
   <title>GitHub 公开讨论 · 画质折腾局</title>
   <meta name="description" content="在画质折腾局分享 OptiScaler 风格码，讨论 A 卡超分和游戏画质调校。">
   <link rel="icon" href="./logo.svg?v=20261215-3" type="image/svg+xml">
-  <link rel="stylesheet" href="./issues.css?v=20261215-3">
+  <link rel="stylesheet" href="./issues.css?v=20261215-8">
   <link rel="stylesheet" href="./brand.css?v=20261215-3">
   <script src="./config.js?v=7" defer></script>
   <script src="./markdown-it.min.js" defer></script>
   <script src="./data.js?v=20261215-2" defer></script>
-  <script src="./post-tags.js?v=20261215-2" defer></script>
-  <script src="./issue-files.js?v=20261215-5" defer></script>
-  <script src="./app.js?v=20261215-5" defer></script>
+  <script src="./post-tags.js?v=20261215-7" defer></script>
+  <script src="./issue-files.js?v=20261215-8" defer></script>
+  <script src="./post-likes.js?v=20261215-8" defer></script>
+  <script src="./app.js?v=20261215-8" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -40,7 +41,10 @@
       <div class="hero-copy">
         <h1 id="community-heading">画质折腾局</h1>
         <p class="hero-intro">用 GitHub 账号分享风格码，交流 OptiScaler 调校经验。</p>
-        <a id="compose-shortcut" class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
+        <div class="hero-links">
+          <a id="compose-shortcut" class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
+          <a id="board-link" class="board-link" href="./issues.html?board=feedback">留言板</a>
+        </div>
       </div>
       <div class="hero-art" aria-hidden="true">
         <span class="hero-orbit hero-orbit-outer"></span>
@@ -74,27 +78,27 @@
             <label for="issue-title">标题</label>
             <input id="issue-title" class="control" type="text" maxlength="256" placeholder="给帖子取个标题" required>
           </div>
-          <fieldset class="form-field tags-field">
+          <fieldset class="form-field tags-field" data-discussion-only>
             <legend>预设标签</legend>
             <div id="preset-tags" class="preset-tags"></div>
           </fieldset>
-          <div class="form-field">
+          <div class="form-field" data-discussion-only>
             <label for="related-game">相关游戏 <span class="optional">选填</span></label>
             <input id="related-game" class="control" type="text" maxlength="100" placeholder="如 赛博朋克 2077" aria-describedby="tag-error">
           </div>
-          <div class="form-field">
+          <div class="form-field" data-discussion-only>
             <label for="custom-tags">自定义标签 <span class="optional">选填</span></label>
             <input id="custom-tags" class="control" type="text" maxlength="400" placeholder="如 DLSS、锐化" aria-describedby="tag-input-help tag-error">
             <p id="tag-input-help" class="field-hint">多个标签用逗号或顿号分隔。</p>
             <p id="tag-error" class="feedback tag-error" role="status"></p>
           </div>
-          <details id="setup-field" class="form-field tag-guide">
+          <details id="setup-field" class="form-field tag-guide" data-discussion-only>
             <summary>主机配置与软件版本 <span id="setup-status" class="optional">选填</span></summary>
             <p>填写的配置会随帖子公开。发布成功后，此浏览器会记住配置，游戏版本按游戏保存。</p>
             <label><input type="checkbox" id="omit-setup" name="omitSetup">本帖不附带配置</label>
             <div id="setup-inputs"></div>
           </details>
-          <details id="style-code-field" class="form-field tag-guide">
+          <details id="style-code-field" class="form-field tag-guide" data-discussion-only>
             <summary>风格码 <span class="optional">选填</span></summary>
             <label for="style-code" class="visually-hidden">风格码</label>
             <textarea id="style-code" class="control" rows="4" maxlength="65536" spellcheck="false" placeholder="粘贴风格码，发布时会自动保存为 Markdown 代码块"></textarea>
@@ -103,7 +107,7 @@
             <label for="issue-body">正文 <span class="optional">Markdown</span></label>
             <textarea id="issue-body" class="control" rows="6" maxlength="65536" placeholder="分享调校心得，或写下想讨论的问题"></textarea>
           </div>
-          <details class="tag-guide">
+          <details class="tag-guide" data-discussion-only>
             <summary>Markdown 头部格式</summary>
             <p>也可以在正文开头填写相关游戏和标签。</p>
             <pre>---
@@ -111,6 +115,7 @@ game: "赛博朋克 2077"
 tags: ["风格码分享", "DLSS"]
 ---</pre>
           </details>
+          <p id="public-feedback" class="field-hint" hidden>留言会公开显示。</p>
           <p id="compose-help" class="field-hint compose-help" hidden></p>
           <button id="submit-issue" class="button button-primary" type="submit" aria-describedby="compose-help" disabled>提交 Issue</button>
           <p id="submit-status" class="feedback" role="status"></p>

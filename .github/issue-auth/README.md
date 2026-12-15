@@ -1,6 +1,6 @@
 # GitHub Pages 站内 Issue 提交
 
-GitHub Pages 负责界面和 OAuth 回调。腾讯云香港 Web 函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 创建 Issue 或回复开放的 Issue。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
+GitHub Pages 负责界面和 OAuth 回调。腾讯云香港 Web 函数交换授权码，并以访客的 GitHub 身份向 `pangyuworld/nr-config-share` 发帖、追评或给社区帖子点赞。授权返回后恢复草稿，由访客再次点击提交。[GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
 
 ## GitHub App
 
@@ -40,10 +40,12 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 
 香港节点当前通过 SCF 默认函数 URL 提供服务。腾讯云控制台将默认公网 URL 标为测试用途，并指引正式服务绑定自定义 HTTPS 域名。上海节点通过 CloudBase HTTP 网关的 `/issue-auth` 路由转发给函数。[SCF 自定义域名](https://cloud.tencent.com/document/product/583/110861) · [CloudBase HTTP 网关路由](https://docs.cloudbase.net/service/access-cloud-function)
 
-用跨域 GET 请求 `/issue-auth/health`，确认响应包含 `configured: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。登录后在同一标签页返回。香港和上海对照入口只验证登录，各自使用独立的浏览器会话。[香港对照入口](https://nr.config.klang.top/?auth-region=hk) · [上海对照入口](https://nr.config.klang.top/?auth-region=sh-test)
+用当前站点来源向 `/issue-auth/health` 发出跨域 GET，确认响应允许该来源并包含 `configured: true` 和 `postLikes: true`。同时验证 `/issue-auth/auth/start` 的 `OPTIONS` 允许 `Content-Type`。登录后在同一标签页返回。香港和上海对照入口只验证登录，各自使用独立的浏览器会话。[香港对照入口](https://nr.config.klang.top/?auth-region=hk) · [上海对照入口](https://nr.config.klang.top/?auth-region=sh-test)
 
 追评使用 `POST /issue-auth/issues/{编号}/comments`，与发帖复用同一个 GitHub App、HTTPS 路由和访客会话。更新 ZIP 后，可验证此路径的跨域预检以及未授权请求返回 `401`。GitHub App 现有的 Issues 读写权限覆盖追评。[创建 Issue 追评的 API 权限](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment)
 
+帖子点赞使用 `POST /issue-auth/issues/{编号}/like`，继续使用 GitHub App 的 Issues 读写权限和访客会话。空 JSON 对象查询总数和当前账号的点赞状态。提交时传入期望的 `liked` 状态及查询返回的短期 `target`，有效目标可直接用一次 GitHub 请求完成操作。更新 ZIP 后，先验证该路径跨域预检返回 `204`、未登录访问返回 `401`，再用普通 GitHub 访客账号验证点赞和取消。 [GitHub Reactions API](https://docs.github.com/en/graphql/reference/reactions)
+
 GitHub 拒绝换码或资料查询失败时，页面会提示具体阶段并显示故障编号。开启日志投递的节点可以按编号查询失败阶段、错误类别和可用的上游 HTTP 状态。香港节点当前关闭日志投递。[GitHub 换码错误](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors)
 
-默认节点由 `config.js` 的 `authApi` 决定。更换授权服务地址时，使用带 `/issue-auth` 的 HTTPS 地址，把该地址的来源加入 `issues.html` 的 `connect-src`，更新脚本版本后重新部署 Pages。换节点后需要重新登录。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)
+默认节点由 `config.js` 的 `authApi` 决定。更换授权服务地址时，使用带 `/issue-auth` 的 HTTPS 地址，把该地址的来源加入 `index.html` 和 `issues.html` 的 `connect-src`，更新脚本版本后重新部署 Pages。换节点后需要重新登录。用有权在公开仓库发 Issue 的访客账号验证授权返回和草稿恢复，并检查提交的 Issue 作者。[创建 Issue 的 API 权限](https://docs.github.com/en/rest/issues/issues#create-an-issue)

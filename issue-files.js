@@ -7,6 +7,13 @@ window.IssueFiles = (() => {
   const sameRepo = (file, repo) => file.repository?.toLowerCase() === repo.toLowerCase();
   const openPost = issue => issue.state === "open" && !Object.hasOwn(issue, "pull_request");
   const validRevision = value => typeof value === "string" && /^[0-9a-f]{16}$/.test(value);
+  const validLikeCount = value => Number.isSafeInteger(value) && value >= 0;
+
+  function likeCount(issue) {
+    if (validLikeCount(issue?.likeCount)) return issue.likeCount;
+    const thumbsUp = issue?.reactions?.["+1"];
+    return validLikeCount(thumbsUp) ? thumbsUp : 0;
+  }
 
   function base(repo) {
     if (!/^[a-z0-9-]+\/(?!\.{1,2}$)[a-z0-9_.-]+$/i.test(repo)) throw new Error("Invalid repository");
@@ -71,5 +78,5 @@ window.IssueFiles = (() => {
     return details.get(url);
   }
 
-  return Object.freeze({ readIndex, readDetail });
+  return Object.freeze({ readIndex, readDetail, likeCount });
 })();

@@ -1,8 +1,7 @@
 "use strict";
 
 window.NRViews = (() => {
-  const { games, configs, guides, categories, links, setupFields,
-    catalogueDate, performanceTiers, gameSources } = window.NRData;
+  const { games, configs, guides, categories, links, setupFields } = window.NRData;
   const store = window.NRStore;
   const localPreview = window.NRData.preview === true;
   const art = window.NRArt;
@@ -16,6 +15,8 @@ window.NRViews = (() => {
   };
   const tabs = ["home", "guides", "configs", "forum", "games", "links"];
   const shortLabels = ["首页", "教程", labels.configs, "讨论", "游戏", "友链"];
+  const feedbackName = "留言板";
+  const feedbackLink = (text, css = "") => `<a href="./issues.html?board=feedback" class="${css}">${text}</a>`;
   const parentSection = { topic: "forum", config: "configs", game: "games", guide: "guides", edit: "forum", write: "forum" };
   const paths={
    copy:'M8 8h13v13H8zM15 5V3H3v12h2',
@@ -26,6 +27,7 @@ window.NRViews = (() => {
    games:'M8 5h8q4-1 5 6l1 6q-1 5-6-1H8q-5 6-6 1l1-6q1-7 5-6ZM6 10.8h4m-2-2v4m7.5-1h.1m2.3-2.3h.1',
    forum:'M21.5 11.5a9.5 8.6 0 0 1-9.5 8.6q-2 0-3.7-.7L3 21l1.5-4.8A9.5 8.6 0 1 1 21.5 11.5ZM8 10h8m-8 4h5',
    reply:'M21 11.5a9 8.5 0 0 1-9 8.5q-2 0-4-.8L3 21l1.4-5A9 8.5 0 1 1 21 11.5Z',
+   like:'M7 10v10H3V10ZM7 19l3 1h8a2 2 0 0 0 1.9-1.6l1-6a2 2 0 0 0-2-2.4H15V6a2 2 0 0 0-2-2h-1l-1 3-4 5',
    more:'M3 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1ZM3 15a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM14 17.5h7m-3.5-3.5v7',
    guides:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
    configs:'m12 2 8 3v6q0 7-8 11-8-4-8-11V5Zm-4 9 3 3 5-5',
@@ -137,7 +139,8 @@ window.NRViews = (() => {
     return `<div class="shell top ${detail ? 'secondary' : ''}">
       ${go("home", wordmark, "site-brand", `aria-label="${siteName} 首页"`)}
       <nav class="tabs" aria-label="主导航">${tabs.map((key, i) => go(key,
-        `<span class="desktop">${labels[key]}</span><span class="mobile">${shortLabels[i]}</span>`, "", current(section === key))).join("")}</nav>
+        `<span class="desktop">${labels[key]}</span><span class="mobile">${shortLabels[i]}</span>`, "", current(section === key))).join("")}
+        ${localPreview ? "" : feedbackLink(feedbackName,"desktop")}</nav>
       <div class="top-actions">
         ${go("search",icon("find",20),type === "home" ? "desktop" : "",'aria-label="搜索"')}
         ${!localPreview ? (store.compact ? go("more",icon("more"),"mobile",'aria-label="更多与手机布局"') : "") :
@@ -164,9 +167,11 @@ window.NRViews = (() => {
       ${action("comment","回复","mini text-btn")}</div>`;
     const active = ["guides","configs","links"].includes(type) ? "more" : type;
     return `<nav class="mobile-nav" aria-label="底部导航">
-      ${["home","games","write","forum","more"].map(k => k === "write"
+      ${["home","games","write","forum"].map(k => k === "write"
         ? go(k,`<span class="plus">${icon("add",26)}</span>`,"",'aria-label="发帖"')
         : go(k,icon(k,22) + (k === "forum" ? "讨论" : labels[k]),"",current(active === k))).join("")}
+      ${localPreview ? "" : feedbackLink(icon("reply",22)+feedbackName)}
+      ${go("more",icon("more",22)+labels.more,"",current(active === "more"))}
     </nav>`;
   }
 
@@ -215,6 +220,7 @@ window.NRViews = (() => {
       const comments = store.thread("topic/"+post.id);
       const game = getGame(post.game);
       const count = post.commentCount ?? comments.length;
+      const likes = localPreview ? null : window.PostLikes.count(Number(post.id), post.likeCount);
       const last = latest && (post.lastReplyTime ?? comments.at(-1)?.time);
       const labels = [
         badge(post.category, [0,3,1,2,0][categories.indexOf(post.category)]),
@@ -227,7 +233,8 @@ window.NRViews = (() => {
         <span>${localPreview ? "" : "#"+post.id+" · "}${esc(post.author)}${game ? `<span class="desktop"> · ${esc(game.name)}</span>` : ""}
         · ${last ? "回复于 " : ""}${elapsed(last || post.time)}</span></span>
         ${home ? "" : setupSummary(post.setup)}</span>
-        <span class="count" aria-label="${count} 条回复">${icon("reply",16)}${count}</span>`,
+        <span class="topic-counts">${likes === null ? "" : `<span class="like-count" aria-label="${likes} 个赞">${icon("like",16)}${likes}</span>`}
+          <span class="count" aria-label="${count} 条回复">${icon("reply",16)}${count}</span></span>`,
         `row topic-row ${home && i >= 2 ? "extra-topic" : ""}`);
     }).join("");
   }
@@ -286,7 +293,7 @@ window.NRViews = (() => {
 
   function publicHome() {
     const picks = games.slice(0,3).map((game,i) => go("game/"+game.id,
-      cover(game)+`<span class="row-text"><strong>${esc(game.name)}</strong><span class="meta">${esc(game.genre)}</span></span>`,
+      cover(game)+`<span class="row-text"><strong>${esc(game.name)}</strong></span>`,
       "row library-pick"+(i === 2 ? " extra-config" : ""))).join("");
     return homeIntro()+`
     <div class="home-grid">
@@ -344,9 +351,6 @@ window.NRViews = (() => {
   const postMatches = (q,p) => !q || matches(q,p.title,p.author,p.tags,p.category,setupTagNames(p),localPreview ? [p.body,p.code] : []) ||
     gameMatches(q,getGame(p.game));
 
-  const sourceName = value => value === "Manual" ? "手动添加" : value;
-  const platformOptions = gameSources.map(s => [s,sourceName(s)]);
-  const installOptions = [["yes","已安装"],["no","未安装"]];
   const dlssLabels = { native: "原生DLSS5", remix: "DLSS5 Remix", announced: "DLSS 5 已公布" };
   const dlssLive = game => game.dlss === "native" || game.dlss === "remix";
   const gameSearch = (q,game) => gameMatches(q,game) || matches(q,game.genre,game.focus,game.presets);
@@ -361,22 +365,21 @@ window.NRViews = (() => {
     return group || status ? `<span class="game-badges">${group}${status}</span>` : "";
   }
 
-  function gameCards(list) {
+  function gameCards(list, details = () => "") {
+    return `<div class="games-grid">${list.map(game => go("game/"+game.id, cover(game)+`<span class="row-text">
+      <strong>${esc(game.name)}</strong>${details(game)}
+    </span>`,"box game-card")).join("")}</div>`;
+  }
+
+  function searchGameCards(list) {
     const posts = store.topics();
-    return `<div class="games-grid">${list.map(game => {
-      const nb = posts.filter(item => item.game === game.id).length;
-      const nc = configs.filter(item => item.game === game.id).length;
-      const record = store.gameRecord(game.id);
-      const info = [
-        sourceName(record.source), record.installed && (record.installed === "yes" ? "已安装" : "未安装"),
-        nc ? nc + " 套配置" : "", nb ? nb + " 篇讨论" : "",
-      ].filter(Boolean);
-      return go("game/"+game.id, cover(game)+`<span class="row-text">
-        <strong>${game.name}</strong>${gameBadges(game)}
-        <span class="game-focus">${game.focus}</span>
-        ${info.length ? '<span class="meta">'+info.join(" · ")+'</span>' : ""}
-      </span>`,"box game-card");
-    }).join("")}</div>`;
+    return gameCards(list, game => {
+      const postCount = posts.filter(item => item.game === game.id).length;
+      const configCount = configs.filter(item => item.game === game.id).length;
+      const info = [configCount ? configCount + " 套配置" : "", postCount ? postCount + " 篇讨论" : ""].filter(Boolean);
+      return `${gameBadges(game)}<span class="game-focus">${esc(game.focus)}</span>
+        ${info.length ? '<span class="meta">'+info.join(" · ")+'</span>' : ""}`;
+    });
   }
 
   const gamesPerPage = 12;
@@ -416,7 +419,7 @@ window.NRViews = (() => {
   }
 
   function gameCatalogue({params}) {
-    return heading(labels.games,action("library-info",icon("guides",16)+"收录说明","text-btn"))+
+    return heading(labels.games)+
       `<form class="library-search" role="search" aria-label="搜索游戏库">
         ${lookup("搜游戏名、简称或场景",params.get("q"))}
         <button type="submit" class="btn primary">搜索</button>
@@ -453,7 +456,7 @@ window.NRViews = (() => {
         action("suggest", esc(word),"chip",`data-word="${esc(word)}"`)).join("")}</div>` : "";
       if (!localPreview && !q) return section("最新讨论",topicRows(store.topics().slice(0,6)));
       const found = [
-        matchingGames.length ? gameCards(matchingGames) : "",
+        matchingGames.length ? searchGameCards(matchingGames) : "",
         matchingConfigs.length ? section(labels.configs,configRows(matchingConfigs)) : "",
         q && matchingGuides.length ? section("软件教程",guideRows(matchingGuides)) : "",
         q && matchingTopics.length ? section("社区讨论",topicRows(matchingTopics)) : "",
@@ -496,64 +499,10 @@ window.NRViews = (() => {
       <div class="results" id="results" aria-live="polite">${results(route)}</div>`;
   }
 
-  function libraryInfo() {
-    return panel("游戏库收录说明",`<div class="library-info">
-      <h3>${labels.configs}</h3>
-      <p>带有「${labels.configs}」标签的游戏在 OptiScalerNR（现名 RedOtter）预设库中有专用预设。其余游戏提供通用档位参考。本站尚未进行实机兼容性测试。</p>
-      <h3>DLSS 5 状态</h3>
-      <p>「${dlssLabels.native}」表示游戏本身已接入 DLSS 5 的 3D 引导神经网络渲染。「${dlssLabels.remix}」仅限通过 RTX Remix 接入的指定版本。</p>
-      <p>「已公布」表示已查到接入计划。暂未确认支持情况的游戏不显示 DLSS 5 标签。</p>
-      <h3>安装状态与来源</h3>
-      <p>在游戏详情中手动标记。记录仅保存在此浏览器，网站不会扫描设备。</p>
-      <small>资料核对日期 · ${catalogueDate}</small></div>`);
-  }
-
-  function recordPanel(game) {
-    const record = store.gameRecord(game.id);
-    const field = (key,label,options) => `<label>${label}<select name="${key}">
-      ${[["","未标记"],...options].map(([value,name]) =>
-        `<option value="${value}" ${record[key]===value ? "selected" : ""}>${name}</option>`).join("")}
-    </select></label>`;
-    return panel("本机记录 · "+game.name,`<div class="game-record">
-      ${field("installed","OptiScalerNR 安装状态",installOptions)}
-      ${field("source","游戏来源",platformOptions)}
-      <small>手动标记，仅在本浏览器保存。两项都选「未标记」可清除记录。</small>
-      ${action("save-record","保存","btn primary full")}</div>`);
-  }
-
   function gamePage({ entry:game }) {
-    const related = configs.filter(x=>x.game===game.id);
-    const record = store.gameRecord(game.id);
-    const marked = [sourceName(record.source), record.installed && (record.installed==="yes"?"已安装":"未安装")].filter(Boolean);
-    const status = {
-      native: "游戏已内置 DLSS 5 的 3D 引导神经网络渲染，无需安装 OptiScalerNR。请核对游戏版本、硬件和驱动。",
-      remix: `通过 RTX Remix 接入 DLSS 5，${game.edition}。`,
-      announced: "NVIDIA 已公布接入计划，实际开放时间以游戏更新为准。",
-    }[game.dlss];
-    const presets = game.presets || performanceTiers;
-    const hint = game.presets ? "上游收录的游戏专用预设方向，供查找和比较。" :
-      "上游通用预设的五个性能档位。请先核对游戏兼容性。";
-    return `${back()}<section class="box game-title">${cover(game)}
-      <div class="row-text"><h1>${game.name}</h1>
-        <div class="flow">${gameBadges(game)}<small>${game.genre}</small></div>
-        <p class="muted">${esc(game.aliases[0])}</p></div>
-      <div class="game-actions">${go("write?game="+game.id,icon("add",17)+"在本游戏发帖","btn primary desktop")}
-        ${action("record",icon("pc",16)+(marked.join(" · ") || "标记本机状态"),"btn soft")}</div></section>
-      <div class="game-grid">
-        <div class="stack">
-          <section class="box game-notes">${head("画面对比建议","",action("library-info","收录说明","sub-link"))}
-            <h3>${game.focus}</h3><p>${game.desc}</p>
-            ${status ? `<div class="support-line"><strong>${dlssLabels[game.dlss]}</strong><p>${status}</p></div>` : ""}
-          </section>
-          <section class="box" aria-live="polite" data-discussions>${discussions(game)}</section>
-        </div>
-        <div class="stack game-side">
-          <section class="box game-notes">${head(game.presets ? labels.configs+"方向" : "通用档位")}
-            <div class="tags">${tags(presets)}</div><p class="muted">${hint}</p>
-          </section>
-          ${related.length ? `<section class="box">${head(labels.configs)}${configRows(related)}</section>` : ""}
-          ${store.find("guide/import") ? go("guide/import",square("guides",0)+"如何导入风格码？"+icon("right",16),"box lesson") : ""}</div>
-      </div>`;
+    const write = go("write?game="+game.id,icon("add",17)+"在本游戏发帖","btn primary desktop");
+    return `${back()}<div class="page-heading game-title"><h1>${esc(game.name)}</h1>${write}</div>
+      <section class="box game-discussions" aria-live="polite" data-discussions>${discussions(game)}</section>`;
   }
 
   function comments(path) {
@@ -602,7 +551,10 @@ window.NRViews = (() => {
         ${game ? go("game/"+game.id,icon("games",18)+game.name,"text-btn") : ""}
         ${x.tags.map(t=>go("forum?tag="+encodeURIComponent(t),"#"+esc(t),"sub-link")).join("")}</div>
       ${topicBody(x)}
-      <div class="flow end">${localPreview ? "" : `<a class="sub-link" href="https://github.com/pangyuworld/nr-config-share/issues/${x.id}">GitHub #${x.id}${icon("external",15)}</a>`}${share}</div>
+      <div class="flow topic-actions">
+        ${localPreview ? "" : '<div class="post-like-control" data-post-like hidden></div>'}
+        <div class="flow end">${localPreview ? "" : `<a class="sub-link" href="https://github.com/pangyuworld/nr-config-share/issues/${x.id}">GitHub #${x.id}${icon("external",15)}</a>`}${share}</div>
+      </div>
     </article>${comments(path)}</div>`;
   }
 
@@ -661,6 +613,7 @@ window.NRViews = (() => {
 
   function more() {
     return `<div class="stack reading">${heading("全部栏目")}<div class="box">
+      ${localPreview ? "" : feedbackLink(square("reply",1)+feedbackName+icon("right",18),"row")}
       ${tabs.slice(1).map((k,i)=>go(k,square(k,i)+labels[k]+icon("right",18),"row")).join("")}
       ${localPreview ? go("me",square("user",0)+"个人中心"+icon("right",18),"row") : ""}</div>${settings()}</div>`;
   }
@@ -718,5 +671,5 @@ window.NRViews = (() => {
   }
 
   return { siteName, labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame, composeUrl,
-    recordPanel, libraryInfo, discussions, forumTagFilter };
+    discussions, forumTagFilter };
 })();

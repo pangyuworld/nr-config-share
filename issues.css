@@ -213,6 +213,10 @@ h2 { margin: 0; font-size: 1.24rem; line-height: 1.35; letter-spacing: -0.025em;
 
 .hero .hero-action:hover { border-color: #fff; background: #fff; }
 .hero .hero-action:focus-visible { outline-color: #eddbff; }
+.hero-links { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
+.board-link { display: inline-flex; align-items: center; min-height: 41px; color: #f1e9fd; font-size: 0.86rem; font-weight: 650; }
+.board-link:hover { color: #fff; }
+.board-link:focus-visible { outline-color: #eddbff; }
 .refresh-icon { font-size: 1.18rem; line-height: 1; color: var(--violet); }
 
 .control { padding: 8px 11px; border-color: #d9d0e3; }
@@ -301,6 +305,8 @@ select.control { padding-right: 8px; font-size: 0.85rem; }
 .issue-title { font-size: 0.98rem; font-weight: 730; line-height: 1.4; overflow-wrap: anywhere; }
 .issue-meta, .issue-number, .issue-game { font-size: 0.77rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .issue-meta { margin: 0; }
+.issue-likes { white-space: nowrap; }
+.issue-likes::before { content: " · "; }
 .issue-labels { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .issue-labels:empty { display: none; }
 
@@ -348,6 +354,25 @@ pre.issue-body { white-space: pre-wrap; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 5px 8px; }
 .markdown-body th { background: #f6f1fb; }
 .issue-link { font-size: 0.81rem; font-weight: 680; }
+.issue-actions, .post-like-control { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.post-like-button {
+  min-height: 44px;
+  padding: 6px 11px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 660;
+}
+.post-like-button[aria-pressed="true"], .post-like-button:hover:not([aria-disabled="true"]) {
+  color: var(--violet-dark);
+  background: var(--violet-soft);
+  border-color: #d4c2ea;
+}
+.post-like-button[aria-disabled="true"] { cursor: default; }
+.post-like-status { color: var(--error); font-size: 0.81rem; }
+.post-like-status:empty { display: none; }
 .issue-comments { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--border); }
 .comments-heading { margin: 0 0 10px; font-size: 0.99rem; }
 .comment-list { display: grid; gap: 8px; }

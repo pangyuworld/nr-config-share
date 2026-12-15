@@ -7,6 +7,7 @@ const elements = Object.fromEntries([
   "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error", "style-code-field", "style-code",
   "setup-field", "setup-status", "setup-inputs", "omit-setup",
   "compose", "compose-shortcut", "auth-test", "auth-test-region", "auth-test-status",
+  "board-link", "community-heading", "issues-heading", "compose-heading", "public-feedback",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -49,9 +50,13 @@ const authTestService = authTestRegions[authTestRegion];
 const authBase = authTestService ? parseAuthBase(window.ISSUES_CONFIG?.[authTestService.configKey])
   : productionAuthBase || parseAuthBase(window.ISSUES_CONFIG?.authPreviewApi);
 const canPost = Boolean(authBase && target && !authTestRegion);
+const feedbackTitlePrefix = "[平台反馈] ";
+const feedbackBoard = !authTestRegion && selectedBoard() === "feedback";
+const entryName = feedbackBoard ? "留言" : "帖子";
 let githubSession;
 let authBusy = false;
 let returningComment;
+let returningLike;
 let listRequest;
 let publicSnapshot;
 let nextPage = 1;
@@ -106,6 +111,16 @@ function resolveAuthTestRegion() {
   if (!state || (!params.has("code") && !params.has("error"))) return "";
   return Object.keys(authTestRegions).find((name) =>
     readAuthStorage("pending", `${authStoragePrefix}:${name}`)?.state === state) ?? "";
+}
+
+function selectedBoard() {
+  const params = new URLSearchParams(location.search);
+  const state = params.get("state");
+  if (state && (params.has("code") || params.has("error"))) {
+    const pending = readAuthStorage("pending");
+    if (pending?.state === state) return pending.board;
+  }
+  return params.get("board");
 }
 
 async function requestIssues(path, signal) {
@@ -175,11 +190,11 @@ function isIssueSummary(issue) {
 
 function readIssueMetadata(issue) {
   if (!issueMetadata.has(issue)) {
-    const parsed = isIssueSummary(issue) ? issue : postTags.parseFrontMatter(issue.body);
-    const githubTags = Array.isArray(issue.labels)
-      ? issue.labels.map((label) => typeof label === "string" ? label : label?.name)
-      : [];
-    const tags = postTags.uniqueTags([...parsed.tags, ...githubTags]);
+    const parsed = feedbackBoard ? { body: postTags.stripFeedbackMarker(issue.body) }
+      : isIssueSummary(issue) ? issue : postTags.parseFrontMatter(issue.body);
+    const githubTags = !feedbackBoard && Array.isArray(issue.labels)
+      ? issue.labels.map((label) => typeof label === "string" ? label : label?.name) : [];
+    const tags = postTags.uniqueTags([...(parsed.tags ?? []), ...githubTags]);
     issueMetadata.set(issue, { body: parsed.body, game: parsed.game, setup: parsed.setup, tags, keys: new Set(tags.map(postTags.tagKey)) });
   }
   return issueMetadata.get(issue);
@@ -221,6 +236,7 @@ function selectTag(name) {
 }
 
 function updateTagFilters() {
+  if (feedbackBoard) return;
   const activeKey = postTags.tagKey(activeTag);
   for (const [key, button] of tagButtons) button.setAttribute("aria-pressed", String(activeKey === key));
 
@@ -267,7 +283,12 @@ function initializeTagControls() {
 }
 
 function isOpenPost(issue) {
-  return issue?.state === "open" && Number.isSafeInteger(issue.number) && !("pull_request" in issue);
+  return issue?.state === "open" && Number.isSafeInteger(issue.number) && issue.number > 0 &&
+    typeof issue.title === "string" && !("pull_request" in issue);
+}
+
+function isBoardIssue(issue) {
+  return isOpenPost(issue) && postTags.isFeedback(issue) === feedbackBoard;
 }
 
 function isVisibleComment(comment) {
@@ -434,7 +455,17 @@ function renderIssue(issue) {
   const created = new Date(issue.created_at);
   const metadata = [`#${issue.number}`, issue.user?.login, Number.isNaN(created.getTime()) ? "" : dateFormat.format(created)]
     .filter(Boolean).join(" · ");
-  main.append(makeText("span", "issue-title", issue.title), makeText("span", "issue-meta", metadata));
+  const title = feedbackBoard && issue.title.startsWith(feedbackTitlePrefix)
+    ? issue.title.slice(feedbackTitlePrefix.length) || issue.title : issue.title;
+  const byline = makeText("span", "issue-meta", metadata);
+  main.append(makeText("span", "issue-title", title), byline);
+  const likes = !feedbackBoard && !authTestRegion ? makeText("span", "issue-likes", "") : null;
+  const initialLikes = likes ? window.IssueFiles.likeCount(issue) : 0;
+  const showLikes = count => { likes.textContent = `${count} 个赞`; };
+  if (likes) {
+    showLikes(window.PostLikes.count(issue.number, initialLikes));
+    byline.append(likes);
+  }
   const post = readIssueMetadata(issue);
   if (post.game) main.append(makeText("span", "issue-game", `相关游戏 · ${post.game}`));
   if (post.tags.length) {
@@ -467,11 +498,53 @@ function renderIssue(issue) {
   let full = isIssueSummary(issue) ? null : issue;
   let loading = false;
   view.section.hidden = true;
-  detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)), view.section);
+  const actions = document.createElement("div");
+  actions.className = "issue-actions";
+  const likeControl = likes && canPost ? document.createElement("span") : null;
+  if (likeControl) {
+    likeControl.className = "post-like-control";
+    actions.append(likeControl);
+  }
+  actions.append(makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)));
+  detail.append(content, actions, view.section);
   card.append(summary, detail);
 
+  function showLikeControl() {
+    if (!likeControl || view.removeLike) return;
+    view.removeLike = window.PostLikes.mount(likeControl, {
+      issueNumber: issue.number, count: initialLikes,
+      getSession: () => activeSession(githubSession) ? githubSession.session : "",
+      login: () => {
+        if (githubSession) clearGitHubSession();
+        const url = new URL(location.href);
+        startGitHubLogin(undefined, false, {
+          number: issue.number,
+          portal: url.searchParams.get("like") === String(issue.number) && url.searchParams.get("from") === "portal",
+        });
+      },
+      onChange: showLikes,
+    });
+  }
+
+  view.focusLike = async message => {
+    card.open = true;
+    showLikeControl();
+    if (!likeControl || !await window.PostLikes.ready()) return summary.focus();
+    if (!card.open || !card.isConnected) return;
+    likeControl.querySelector(".post-like-button")?.focus();
+    const status = likeControl.querySelector(".post-like-status");
+    if (message && status) setFeedback(status, message, true);
+  };
+
   async function expand() {
-    if (!card.open || loading || !card.isConnected) return;
+    if (!card.isConnected) return;
+    if (!card.open) {
+      view.removeLike?.();
+      view.removeLike = undefined;
+      return;
+    }
+    showLikeControl();
+    if (loading) return;
     if (!full) {
       loading = true;
       content.textContent = "正在加载正文和追评…";
@@ -494,7 +567,7 @@ function renderIssue(issue) {
     }
     if (!content.hasChildNodes()) {
       const body = readIssueMetadata(full).body;
-      if (!body.trim()) content.textContent = "这篇帖子没有正文。";
+      if (!body.trim()) content.textContent = feedbackBoard ? "这条留言没有正文。" : "这篇帖子没有正文。";
       else postTags.renderMarkdown(content, body);
     }
     view.section.hidden = false;
@@ -520,7 +593,7 @@ async function readPublicSnapshot(signal, refresh) {
         if (knownIssues.has(number) || Date.parse(issue.created_at) <= syncedAt.getTime()) recentIssues.delete(number);
       }
     }
-    const issues = snapshot.issues.filter(isOpenPost);
+    const issues = snapshot.issues.filter(isBoardIssue);
     if (recentComments.size) {
       const listed = new Set(issues.map((issue) => issue.number));
       for (const number of recentComments.keys()) {
@@ -550,7 +623,7 @@ async function getIssuePage(page, signal, refresh) {
   const params = new URLSearchParams({ state: "open", per_page: String(pageSize), page: String(page) });
   const { data, link } = await requestIssues(`${target.issues}?${params}`, signal);
   if (signal.aborted) return { data: [], hasMore: false };
-  const issues = data.filter(isOpenPost);
+  const issues = data.filter(isBoardIssue);
   recentIssues.clear();
   collectTags(issues, discoveredTags);
   const tagKey = currentTagKey(discoveredTags);
@@ -567,6 +640,7 @@ async function loadIssues(reset = true, refresh = false) {
   if (reset) {
     listRequest?.abort();
     renderedIssues.clear();
+    for (const view of commentViews.values()) view.removeLike?.();
     commentViews.clear();
     elements["issue-list"].replaceChildren();
     nextPage = 1;
@@ -578,7 +652,7 @@ async function loadIssues(reset = true, refresh = false) {
   listRequest = controller;
   elements["issue-list"].setAttribute("aria-busy", "true");
   elements["load-more"].hidden = true;
-  setStatus("list-status", "正在加载帖子…");
+  setStatus("list-status", `正在加载${entryName}…`);
 
   try {
     const { data, hasMore, syncedAt } = await getIssuePage(nextPage, controller.signal, refresh);
@@ -594,7 +668,8 @@ async function loadIssues(reset = true, refresh = false) {
     elements["issue-list"].append(cards);
     nextPage = hasMore ? nextPage + 1 : 0;
     elements["load-more"].hidden = nextPage === 0;
-    const emptyMessage = nextPage ? "当前页没有匹配的帖子，可以继续加载。" : "当前筛选下没有帖子。";
+    const emptyMessage = nextPage ? `当前页没有匹配的${entryName}，可以继续加载。`
+      : feedbackBoard ? "暂无留言，欢迎分享你希望平台改进的地方。" : "当前筛选下没有帖子。";
     const messages = [];
     if (!renderedIssues.size) messages.push(emptyMessage);
     if (syncedAt) messages.push(`列表更新于 ${syncTimeFormat.format(syncedAt)}`);
@@ -610,7 +685,8 @@ async function loadIssues(reset = true, refresh = false) {
     }
     updateTagFilters();
     const status = setStatus("list-status", `${error.message} `, true);
-    status.append(makeLink("issue-link", "在 GitHub 查看 Issues", `${target.web}/issues`));
+    const query = feedbackBoard ? "?" + new URLSearchParams({ q: 'is:issue is:open in:title "[平台反馈]"' }) : "";
+    status.append(makeLink("issue-link", feedbackBoard ? "在 GitHub 查看站内留言" : "在 GitHub 查看 Issues", `${target.web}/issues${query}`));
     elements["load-more"].hidden = reset;
   } finally {
     if (listRequest === controller) {
@@ -668,6 +744,7 @@ function clearGitHubSession() {
   githubSession = undefined;
   clearAuthStorage("session");
   updateAuthControls();
+  window.PostLikes.sessionChanged();
 }
 
 function base64Url(bytes) {
@@ -752,9 +829,13 @@ function initializeSetup() {
 }
 
 function captureDraft() {
-  return {
+  const text = {
     title: elements["issue-title"].value,
     body: elements["issue-body"].value,
+  };
+  if (feedbackBoard) return text;
+  return {
+    ...text,
     styleCode: elements["style-code"].value,
     setup: readSetup(),
     omitSetup: elements["omit-setup"].checked,
@@ -768,6 +849,7 @@ function captureDraft() {
 function restoreDraft(draft) {
   elements["issue-title"].value = draft?.title ?? "";
   elements["issue-body"].value = draft?.body ?? "";
+  if (feedbackBoard) return;
   elements["style-code"].value = draft?.styleCode ?? "";
   elements["style-code-field"].open = Boolean(draft?.styleCode);
   elements["related-game"].value = draft?.game ?? "";
@@ -777,7 +859,7 @@ function restoreDraft(draft) {
   for (const input of presetInputs) input.checked = selected.includes(input.value);
 }
 
-async function startGitHubLogin(commentNumber) {
+async function startGitHubLogin(commentNumber, composing = false, like) {
   if (!authBase || !target || authBusy || posting) return;
   authBusy = true;
   updateAuthControls();
@@ -801,8 +883,10 @@ async function startGitHubLogin(commentNumber) {
     }
     const draft = authTestRegion ? undefined : captureDraft();
     const comment = commentNumber ? { number: commentNumber, body: commentDrafts.get(commentNumber) ?? "" } : undefined;
+    const board = feedbackBoard ? "feedback" : undefined;
+    const compose = !comment && !like && (composing || location.hash === "#compose");
     try {
-      sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft, comment }));
+      sessionStorage.setItem(`${authStorage}:pending`, JSON.stringify({ base: authBase, state, verifier, draft, comment, board, compose, like }));
     } catch {
       throw new Error("无法保存登录状态。请允许此站点使用会话存储后重试。");
     }
@@ -813,6 +897,7 @@ async function startGitHubLogin(commentNumber) {
     updateAuthControls();
     const view = commentViews.get(commentNumber);
     if (view) setFeedback(view.feedback, error.message, true);
+    else if (like) commentViews.get(like.number)?.focusLike(error.message);
     else setLoginFeedback(error.message, true);
   }
 }
@@ -880,7 +965,7 @@ function authMessage(code, comment = false) {
 }
 
 function openPortalTarget(url) {
-  if (url.hash === "#compose") {
+  if (url.hash === "#compose" && !feedbackBoard) {
     const input = elements["related-game"];
     const game = url.searchParams.get("game") ?? "";
     if (!input.value && game.length <= input.maxLength && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(game)) {
@@ -890,12 +975,18 @@ function openPortalTarget(url) {
   }
   const reply = /^#reply-([1-9]\d*)$/.exec(url.hash);
   if (reply && Number.isSafeInteger(Number(reply[1]))) returningComment = { number: Number(reply[1]) };
+  const like = url.searchParams.get("like");
+  if (!feedbackBoard && /^[1-9]\d*$/.test(like) && Number.isSafeInteger(Number(like))) {
+    returningLike = { number: Number(like) };
+  }
 }
 
 function setLoginFeedback(message, isError = false) {
   if (returningComment) {
     returningComment.message = message;
     returningComment.isError = isError;
+  } else if (returningLike) {
+    if (isError) returningLike.message = message;
   } else {
     setStatus(authTestRegion ? "auth-test-status" : "submit-status", message, isError);
   }
@@ -908,9 +999,22 @@ async function initializeAuth() {
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const providerError = searchParams.get("error");
+  const pending = returned && authBase && target ? readAuthStorage("pending") : null;
   if (returned) {
     for (const key of ["code", "state", "error", "error_description", "error_uri", "iss"]) searchParams.delete(key);
     if (authTestRegion) searchParams.set("auth-region", authTestRegion);
+    if (feedbackBoard) {
+      searchParams.set("board", "feedback");
+      if (pending?.state === state && pending?.compose) callbackUrl.hash = "#compose";
+    } else if (searchParams.get("board") === "feedback") {
+      searchParams.delete("board");
+    }
+    if (!feedbackBoard && !authTestRegion && pending?.state === state &&
+        Number.isSafeInteger(pending?.like?.number) && pending.like.number > 0) {
+      returningLike = { number: pending.like.number, portal: pending.like.portal === true };
+      searchParams.set("like", returningLike.number);
+      if (returningLike.portal) searchParams.set("from", "portal");
+    }
     history.replaceState(null, "", callbackUrl.href);
   }
   if (!authBase || !target) return;
@@ -922,12 +1026,11 @@ async function initializeAuth() {
   if (!returned) {
     if (canPost) {
       openPortalTarget(callbackUrl);
-      restoreSetup();
+      if (!feedbackBoard) restoreSetup();
     }
     return;
   }
 
-  const pending = readAuthStorage("pending");
   clearAuthStorage("pending");
   if (!state || pending?.state !== state || typeof pending.verifier !== "string") {
     setLoginFeedback("请在发起 GitHub 登录的标签页完成授权。", true);
@@ -959,10 +1062,18 @@ async function initializeAuth() {
     const entry = { base: authBase, session: data?.session, login: data?.login, expires_at: data?.expires_at };
     if (!activeSession(entry)) throw new Error(authMessage("oauth_session_invalid"));
     githubSession = entry;
+    let savedSession = false;
     try {
       sessionStorage.setItem(`${authStorage}:session`, JSON.stringify(entry));
+      savedSession = true;
     } catch {
       // The current page can still use the in-memory session.
+    }
+    if (returningLike?.portal && savedSession) {
+      const { number } = returningLike;
+      returningLike = undefined;
+      location.replace(`./#/topic/${number}`);
+      return;
     }
     if (authTestRegion) setLoginFeedback(`GitHub 授权成功。${callbackElapsed()}`);
     else setLoginFeedback(returningComment ? "已登录 GitHub。检查内容后点击发布追评。" : "已登录 GitHub。检查内容后即可提交。");
@@ -971,39 +1082,52 @@ async function initializeAuth() {
   } finally {
     authBusy = false;
     setPosting(false);
-    if (!returningComment && elements["issue-title"].value) elements["submit-issue"].focus();
+    window.PostLikes.sessionChanged();
+    if (!returningComment && !returningLike && elements["issue-title"].value) elements["submit-issue"].focus();
   }
+}
+
+async function issueView(number) {
+  if (!commentViews.has(number)) {
+    const issue = recentIssues.get(number) ?? (publicSnapshot
+      ? publicSnapshot.issues.find((entry) => entry.number === number)
+      : (await requestIssues(`${target.issues}/${number}`)).data);
+    if (!commentViews.has(number) && issue?.number === number && isBoardIssue(issue)) {
+      elements["issue-list"].prepend(renderIssue(issue));
+      renderedIssues.add(number);
+    }
+  }
+  const view = commentViews.get(number);
+  if (!view) throw new Error("原帖已关闭或暂不可访问。");
+  return view;
 }
 
 async function restoreCommentPost() {
   const { number, message, isError } = returningComment;
   returningComment = undefined;
-  if (!commentViews.has(number)) {
-    try {
-      const issue = publicSnapshot
-        ? publicSnapshot.issues.find((entry) => entry.number === number)
-        : (await requestIssues(`${target.issues}/${number}`)).data;
-      if (!commentViews.has(number) && issue?.number === number && isOpenPost(issue)) {
-        elements["issue-list"].prepend(renderIssue(issue));
-        renderedIssues.add(number);
-      }
-    } catch (error) {
-      setStatus("submit-status", `无法打开原帖。${error.message}`, true);
-      return;
-    }
+  try {
+    const view = await issueView(number);
+    view.input.value = commentDrafts.get(number) ?? "";
+    setFeedback(view.feedback, message, isError);
+    view.card.open = true;
+    if (view.section.hidden) {
+      view.focusReply = true;
+      view.card.querySelector("summary").focus();
+    } else view.input.focus();
+  } catch (error) {
+    setStatus("submit-status", error.message, true);
   }
-  const view = commentViews.get(number);
-  if (!view) {
-    setStatus("submit-status", "原帖已关闭或暂不可访问。", true);
-    return;
+}
+
+async function restoreLikePost() {
+  const { number, message } = returningLike;
+  returningLike = undefined;
+  try {
+    const view = await issueView(number);
+    await view.focusLike(message);
+  } catch (error) {
+    setStatus("list-status", error.message, true);
   }
-  view.input.value = commentDrafts.get(number) ?? "";
-  setFeedback(view.feedback, message, isError);
-  view.card.open = true;
-  if (view.section.hidden) {
-    view.focusReply = true;
-    view.card.querySelector("summary").focus();
-  } else view.input.focus();
 }
 
 async function submitComment(event, view) {
@@ -1045,7 +1169,17 @@ async function submitComment(event, view) {
 
 function readDraft() {
   const title = elements["issue-title"];
-  title.setCustomValidity(title.value.trim() ? "" : "请输入帖子标题。");
+  const content = elements["issue-body"];
+  const name = title.value.trim();
+  const subject = feedbackBoard ? name.replace(/^(?:\[平台反馈\](?:\s+|$))+/u, "") : name;
+  title.setCustomValidity(subject ? "" : `请输入${entryName}标题。`);
+  if (feedbackBoard) {
+    const body = postTags.formatFeedbackBody(content.value);
+    content.setCustomValidity(!postTags.stripFeedbackMarker(body).trim() ? "请输入留言内容。"
+      : body.length > content.maxLength ? "留言内容过长，请缩短后再提交。" : "");
+    if (!elements["compose-form"].reportValidity()) return null;
+    return { title: feedbackTitlePrefix + subject, body };
+  }
   if (!elements["compose-form"].reportValidity()) return null;
   const draft = captureDraft();
   let body;
@@ -1060,6 +1194,10 @@ function readDraft() {
     }
   } catch (error) {
     setStatus("tag-error", error.message, true);
+    return null;
+  }
+  if (postTags.isFeedback({ body })) {
+    setStatus("submit-status", "平台反馈请通过留言板提交。", true);
     return null;
   }
   setStatus("tag-error", "");
@@ -1086,7 +1224,7 @@ async function submitIssue(event) {
   if (!draft) return;
   if (githubSession && !activeSession(githubSession)) clearGitHubSession();
   if (!githubSession) {
-    startGitHubLogin();
+    startGitHubLogin(undefined, true);
     return;
   }
 
@@ -1095,12 +1233,14 @@ async function submitIssue(event) {
   try {
     const data = await requestAuth("/issues", draft, githubSession.session);
     if (!Number.isSafeInteger(data?.number) || data.number < 1) throw new Error(authMessage("upstream_error"));
-    if (isOpenPost(data)) recentIssues.set(data.number, { ...data, comments: [] });
-    rememberSetup();
+    if (isBoardIssue(data)) recentIssues.set(data.number, { ...data, comments: [] });
+    if (!feedbackBoard) rememberSetup();
     elements["compose-form"].reset();
-    restoreSetup();
-    elements["style-code-field"].open = false;
-    const status = setStatus("submit-status", "已创建 ");
+    if (!feedbackBoard) {
+      restoreSetup();
+      elements["style-code-field"].open = false;
+    }
+    const status = setStatus("submit-status", feedbackBoard ? "留言已提交。 " : "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
     if (!matchesTag(data)) activeTag = "";
     loadIssues();
@@ -1109,6 +1249,27 @@ async function submitIssue(event) {
   } finally {
     setPosting(false);
   }
+}
+
+function initializeFeedbackBoard() {
+  document.title = "留言板 · 画质折腾局";
+  elements["community-heading"].textContent = "留言板";
+  document.querySelector(".hero-intro").textContent = "建议新功能，或反馈使用本站时遇到的问题。你的留言会供后续研发参考。";
+  elements["issues-heading"].textContent = "用户留言";
+  elements["compose-heading"].textContent = "提交留言";
+  elements["compose-shortcut"].firstChild.textContent = "写留言";
+  elements["board-link"].href = "./issues.html";
+  elements["board-link"].textContent = "社区讨论";
+  elements["issue-title"].maxLength = 256 - feedbackTitlePrefix.length;
+  elements["issue-title"].placeholder = "用一句话概括建议或问题";
+  elements["issue-body"].required = true;
+  elements["issue-body"].placeholder = "例如希望增加什么功能、遇到问题时做了什么，以及希望怎样改进";
+  elements["issue-body"].labels[0].textContent = "留言内容";
+  elements["issue-body"].setAttribute("aria-describedby", "public-feedback");
+  elements["public-feedback"].hidden = false;
+  elements["tag-filters"].hidden = true;
+  elements["submit-issue"].textContent = "提交留言";
+  for (const field of document.querySelectorAll("[data-discussion-only]")) field.hidden = true;
 }
 
 elements["github-login"].addEventListener("click", () => startGitHubLogin());
@@ -1126,6 +1287,7 @@ window.addEventListener("pageshow", (event) => {
 elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
+elements["issue-body"].addEventListener("input", () => elements["issue-body"].setCustomValidity(""));
 for (const id of ["preset-tags", "related-game", "custom-tags", "issue-body", "setup-field"]) {
   elements[id].addEventListener("input", () => setStatus("tag-error", ""));
 }
@@ -1139,8 +1301,11 @@ if (authTestRegion) {
     ? `${authTestService.label}节点。点击 GitHub 登录，验证授权。`
     : `${authTestService.label}测试节点暂不可用。`;
 }
-initializeTagControls();
-initializeSetup();
+if (feedbackBoard) initializeFeedbackBoard();
+else {
+  initializeTagControls();
+  initializeSetup();
+}
 if (target) {
   elements["repo-name"].textContent = target.slug;
   elements["repo-link"].href = target.web;
@@ -1155,6 +1320,7 @@ if (target) {
 
 Promise.all([initializeAuth(), target ? loadIssues() : undefined]).then(() => {
   if (returningComment) return restoreCommentPost();
+  if (returningLike) return restoreLikePost();
   // On mobile, loading the list moves the form below the initial anchor position.
   if (canPost && location.hash === "#compose" && document.activeElement === document.body) {
     elements.compose.scrollIntoView();

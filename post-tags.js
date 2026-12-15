@@ -5,11 +5,28 @@ window.PostTags = (() => {
   const maxTags = 12;
   const maxTagLength = 50;
   const maxGameLength = 100;
+  const feedbackLabel = "platform-feedback";
+  const feedbackHeader = /^\uFEFF?<!-- nr:feedback -->[ \t]*(?:\r?\n(?:\r?\n)?|$)/;
   const setupFields = () => window.NRData?.setupFields ?? [];
   const setupName = key => "nr_" + key.toLowerCase();
   const validSetup = value => typeof value === "string" && value.trim() && value.length <= 64 &&
     !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
   const tagKey = (value) => typeof value === "string" ? value.trim().normalize("NFC").toLowerCase() : "";
+
+  function isFeedback(issue) {
+    return issue?.kind === "feedback" ||
+      (typeof issue?.body === "string" && feedbackHeader.test(issue.body)) ||
+      (Array.isArray(issue?.labels) && issue.labels.some(label =>
+        tagKey(typeof label === "string" ? label : label?.name) === feedbackLabel));
+  }
+
+  function stripFeedbackMarker(markdown) {
+    return typeof markdown === "string" ? markdown.replace(feedbackHeader, "") : "";
+  }
+
+  function formatFeedbackBody(markdown) {
+    return "<!-- nr:feedback -->\n\n" + stripFeedbackMarker(markdown);
+  }
 
   function normalizeTag(value) {
     if (typeof value !== "string") return "";
@@ -290,5 +307,5 @@ window.PostTags = (() => {
   }
 
   return Object.freeze({ PRESETS, tagKey, uniqueTags, parseFrontMatter, formatIssueBody,
-    formatStyleCode, splitStyleCode, renderMarkdown });
+    isFeedback, stripFeedbackMarker, formatFeedbackBody, formatStyleCode, splitStyleCode, renderMarkdown });
 })();

@@ -6,9 +6,21 @@ const defaultRepository = "pangyuworld/nr-config-share";
 const defaultRepositoryId = "1496407270";
 const githubTimeoutMs = 20_000;
 const maxSessionSeconds = 28_800;
+const likeTargetSeconds = 120;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const verifierPattern = /^[A-Za-z0-9_-]{43}$/;
+const feedbackMarker = /^\uFEFF?<!-- nr:feedback -->[ \t]*(?:\r?\n|$)/;
+const likeFields = "reactionGroups { content viewerHasReacted reactors { totalCount } }";
+const likeIssueQuery = `query PostLike($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    issue(number: $number) {
+      id state body viewerCanReact
+      labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } }
+      ${likeFields}
+    }
+  }
+}`;
 const oauthProviderErrors = new Map([
   ["bad_verification_code", ["oauth_code_invalid", 401]],
   ["incorrect_code_verifier", ["oauth_state_invalid", 401]],
@@ -31,10 +43,10 @@ export default {
     }
 
     const allowedOrigin = request.headers.get("Origin") === pages.origin ? pages.origin : null;
-    const commentPath = /^\/issues\/([1-9]\d*)\/comments$/.exec(url.pathname);
-    const issueNumber = Number(commentPath?.[1]);
-    const isCommentApi = Number.isSafeInteger(issueNumber);
-    const isApi = isCommentApi || ["/auth/start", "/auth/session", "/issues"].includes(url.pathname);
+    const issuePath = /^\/issues\/([1-9]\d*)\/(comments|like)$/.exec(url.pathname);
+    const issueNumber = Number(issuePath?.[1]);
+    const isIssueApi = Number.isSafeInteger(issueNumber) && (issuePath[2] === "comments" || issueNumber <= 2_147_483_647);
+    const isApi = isIssueApi || ["/auth/start", "/auth/session", "/issues"].includes(url.pathname);
     if (isApi && !allowedOrigin) return json({ error: "access_denied" }, 403);
     if (isApi && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: responseHeaders(allowedOrigin) });
@@ -45,7 +57,7 @@ export default {
     const configured = !!(key && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
       && /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repository));
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ configured }, 200, allowedOrigin);
+      return json({ configured, postLikes: configured }, 200, allowedOrigin);
     }
     if (!configured) return json({ error: "not_configured" }, 503, allowedOrigin);
 
@@ -58,8 +70,9 @@ export default {
     if (url.pathname === "/issues" && request.method === "POST") {
       return submitIssue(request, repository, allowedOrigin, key);
     }
-    if (isCommentApi && request.method === "POST") {
-      return submitComment(request, repository, issueNumber, allowedOrigin, key);
+    if (isIssueApi && request.method === "POST") {
+      if (issuePath[2] === "comments") return submitComment(request, repository, issueNumber, allowedOrigin, key);
+      return postLike(request, repository, issueNumber, allowedOrigin, key);
     }
     return json({ error: "not_found" }, 404, allowedOrigin);
   },
@@ -118,7 +131,7 @@ async function finishLogin(request, env, pages, repository, origin, key) {
     });
     upstreamStatus = tokenResponse.status;
     if (!tokenResponse.ok && oauthRateLimited(tokenResponse)) return fail("rate_limited", 429);
-    const token = await readOAuthResponse(tokenResponse);
+    const token = await readJsonResponse(tokenResponse);
     const providerError = oauthProviderErrors.get(token?.error);
     if (providerError) return fail(...providerError);
     if (!tokenResponse.ok || token?.error || typeof token?.access_token !== "string" || !token.access_token) {
@@ -136,7 +149,7 @@ async function finishLogin(request, env, pages, repository, origin, key) {
     upstreamStatus = profileResponse.status;
     if (!profileResponse.ok && oauthRateLimited(profileResponse)) return fail("rate_limited", 429);
     if (!profileResponse.ok) return fail("oauth_profile_unavailable", 502);
-    const profile = await readOAuthResponse(profileResponse);
+    const profile = await readJsonResponse(profileResponse);
     if (typeof profile?.login !== "string" || !profile.login || expiresAt <= secondsNow()) {
       return fail("oauth_profile_unavailable", 502);
     }
@@ -163,7 +176,7 @@ function oauthRateLimited(response) {
     && (response.headers.get("X-RateLimit-Remaining") === "0" || response.headers.has("Retry-After")));
 }
 
-async function readOAuthResponse(response) {
+async function readJsonResponse(response) {
   try {
     return await response.json();
   } catch (error) {
@@ -259,6 +272,119 @@ async function submitComment(request, repository, issueNumber, origin, key) {
     }, 201, origin);
   } catch {
     return json({ error: "upstream_error" }, 502, origin);
+  }
+}
+
+function likeState(subject) {
+  if (!Array.isArray(subject?.reactionGroups)) return null;
+  const reaction = subject.reactionGroups.find(group => group?.content === "THUMBS_UP");
+  if (!reaction) return { count: 0, liked: false };
+  const count = reaction.reactors?.totalCount;
+  const liked = reaction.viewerHasReacted;
+  return Number.isSafeInteger(count) && count >= 0 && typeof liked === "boolean" ? { count, liked } : null;
+}
+
+function likeRateLimit(response, origin) {
+  const retryAfter = response.headers.get("Retry-After");
+  const reset = response.headers.get("X-RateLimit-Reset");
+  const delay = /^\d+$/.test(retryAfter) ? Number(retryAfter)
+    : response.headers.get("X-RateLimit-Remaining") === "0" && /^\d+$/.test(reset) ? Number(reset) - secondsNow() : 0;
+  return json({ error: "rate_limited", ...(Number.isSafeInteger(delay) && delay > 0 ? { retry_after: delay } : {}) }, 429, origin);
+}
+
+async function likeGraphql(token, query, variables, origin, signal) {
+  const response = await githubRequest("/graphql", token, { query, variables }, signal);
+  const payload = await readJsonResponse(response);
+  const errors = Array.isArray(payload?.errors) ? payload.errors : [];
+  if (!response.ok || errors.length) {
+    const types = new Set(errors.flatMap(error => [error?.type, error?.extensions?.code]));
+    const messages = [payload?.message, ...errors.map(error => error?.message)];
+    if (response.status === 429 || types.has("RATE_LIMITED") || response.headers.get("X-RateLimit-Remaining") === "0"
+        || response.headers.has("Retry-After") || messages.some(message =>
+          typeof message === "string" && /\brate limit\b/i.test(message))) return { failure: likeRateLimit(response, origin) };
+    if (!response.ok) return { failure: githubError(response, origin, "invalid_like", true) };
+    if (types.has("UNAUTHENTICATED")) return { failure: json({ error: "auth_required" }, 401, origin) };
+    if (types.has("FORBIDDEN")) return { failure: json({ error: "repository_unavailable" }, 403, origin) };
+    if (types.has("NOT_FOUND")) return { failure: json({ error: "issue_unavailable" }, 404, origin) };
+    return { failure: json({ error: "upstream_error" }, 502, origin) };
+  }
+  return { data: payload?.data };
+}
+
+async function findLikeIssue(repository, number, token, origin, signal) {
+  const [owner, repo] = repository.split("/");
+  let after = null;
+  do {
+    const result = await likeGraphql(token, likeIssueQuery, { owner, repo, number, after }, origin, signal);
+    if (result.failure) return result;
+    const issue = result.data?.repository?.issue;
+    if (issue?.state !== "OPEN" || feedbackMarker.test(issue.body)) {
+      return { failure: json({ error: "issue_unavailable" }, 404, origin) };
+    }
+    const { nodes, pageInfo } = issue.labels ?? {};
+    const state = likeState(issue);
+    if (typeof issue.id !== "string" || !issue.id || typeof issue.body !== "string" || typeof issue.viewerCanReact !== "boolean" || !state
+        || !Array.isArray(nodes) || typeof pageInfo?.hasNextPage !== "boolean") {
+      return { failure: json({ error: "upstream_error" }, 502, origin) };
+    }
+    if (nodes.some(label => label?.name?.trim().normalize("NFC").toLowerCase() === "platform-feedback")) {
+      return { failure: json({ error: "issue_unavailable" }, 404, origin) };
+    }
+    if (!issue.viewerCanReact) return { failure: json({ error: "repository_unavailable" }, 403, origin) };
+    if (!pageInfo.hasNextPage) return { id: issue.id, state };
+    if (typeof pageInfo.endCursor !== "string" || !pageInfo.endCursor || pageInfo.endCursor === after) {
+      return { failure: json({ error: "upstream_error" }, 502, origin) };
+    }
+    after = pageInfo.endCursor;
+  } while (!signal.aborted);
+  return { failure: json({ error: "upstream_timeout" }, 504, origin) };
+}
+
+async function postLike(request, repository, number, origin, key) {
+  const session = await readSession(request, key);
+  if (typeof session?.token !== "string" || !session.token) return json({ error: "auth_required" }, 401, origin);
+  const input = await readJson(request, 4096);
+  if (!input || typeof input !== "object" || Array.isArray(input)
+      || Object.keys(input).some(name => name !== "liked" && name !== "target")
+      || (Object.hasOwn(input, "liked") && typeof input.liked !== "boolean")
+      || (Object.hasOwn(input, "target") && (typeof input.liked !== "boolean" || typeof input.target !== "string"
+        || !input.target || input.target.length > 2048))) return json({ error: "invalid_like" }, 422, origin);
+
+  try {
+    const user = await digest(session.token);
+    const cached = await unseal(key, "like", input.target);
+    const valid = cached?.repository === repository && cached.number === number && cached.user === user;
+    let id;
+    let target;
+    if (valid) {
+      id = cached.id;
+      target = input.target;
+    } else {
+      const signal = AbortSignal.timeout(githubTimeoutMs);
+      const issue = await findLikeIssue(repository, number, session.token, origin, signal);
+      if (issue.failure) return issue.failure;
+      id = issue.id;
+      target = await seal(key, "like", {
+        id, repository, number, user, exp: Math.min(session.exp, secondsNow() + likeTargetSeconds),
+      });
+      if (input.liked === undefined || issue.state.liked === input.liked) {
+        return json({ ...issue.state, target }, 200, origin);
+      }
+    }
+
+    const action = input.liked ? "addReaction" : "removeReaction";
+    const inputType = input.liked ? "AddReactionInput" : "RemoveReactionInput";
+    const query = `mutation SetPostLike($input: ${inputType}!) { ${action}(input: $input) { ${likeFields} } }`;
+    const result = await likeGraphql(session.token, query, { input: { subjectId: id, content: "THUMBS_UP" } }, origin,
+      AbortSignal.timeout(githubTimeoutMs));
+    if (result.failure) return result.failure;
+    const state = likeState(result.data?.[action]);
+    if (!state || state.liked !== input.liked) return json({ error: "upstream_error" }, 502, origin);
+    return json({ ...state, target }, 200, origin);
+  } catch (error) {
+    return error?.name === "TimeoutError"
+      ? json({ error: "upstream_timeout" }, 504, origin)
+      : json({ error: "upstream_error" }, 502, origin);
   }
 }
 

@@ -13,7 +13,7 @@ window.NRStore = (() => {
   function read() {
     try {
       if (!preview) {
-        // Migrate only the layout and library flags from the previous public preview.
+        // Keep legacy library flags when updating the public layout preference.
         const preferences = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem(previewKey));
         return { compact: preferences?.compact === true, library: preferences?.library };
       }
@@ -84,7 +84,7 @@ window.NRStore = (() => {
     if (legacy) threads.set("topic/" + id, parseComments(issue));
     return {
       id, title: issue.title, ...attribution(issue), game: gameId(parsed.game), tags,
-      setup: parsed.setup,
+      setup: parsed.setup, likeCount: window.IssueFiles.likeCount(issue),
       category: tags.find(tag => data.categories.includes(tag)) || "综合交流",
       featured: labels.includes("精华"), solved: labels.includes("已解决"),
       ...(legacy ? { body: parsed.body } : {
@@ -110,7 +110,8 @@ window.NRStore = (() => {
     try {
       const snapshot = await window.IssueFiles.readIndex(repository, { refresh: true });
       const threads = new Map();
-      publicTopics = snapshot.issues.map(issue => parseIssue(issue, threads)).sort((a, b) => b.time - a.time);
+      publicTopics = snapshot.issues.filter(issue => !window.PostTags.isFeedback(issue))
+        .map(issue => parseIssue(issue, threads)).sort((a, b) => b.time - a.time);
       publicComments = threads;
       issueStatus = "ready";
       return true;
@@ -137,26 +138,6 @@ window.NRStore = (() => {
     const [type, id] = path.split("/");
     const list = { topic: topics(), config: data.configs, guide: data.guides, game: data.games }[type];
     return Array.isArray(list) ? list.find(item => item.id === id) : undefined;
-  }
-
-  // These flags are entered by the player. The site never scans installed software.
-  function gameRecord(id) {
-    const record = local.library?.[id];
-    return {
-      installed: ["yes","no"].includes(record?.installed) ? record.installed : "",
-      source: data.gameSources.includes(record?.source) ? record.source : "",
-    };
-  }
-
-  function recordGame(id, installed, source) {
-    if (!data.games.some(g => g.id === id) || !["yes","no",""].includes(installed) ||
-        (source && !data.gameSources.includes(source))) return false;
-    return update(snapshot => {
-      const library = { ...snapshot.library };
-      if (installed || source) library[id] = { installed, source };
-      else delete library[id];
-      return { library };
-    });
   }
 
   function nextPostSetup(previous, game, setup = {}) {
@@ -202,7 +183,7 @@ window.NRStore = (() => {
   }
 
   return {
-    viewer, topics, thread, find, saveTopic, comment, gameRecord, recordGame, loadIssues, loadTopic,
+    viewer, topics, thread, find, saveTopic, comment, loadIssues, loadTopic,
     get issueStatus() { return issueStatus; },
     get durable() { return durable; },
     get logged() { return preview && local.logged; },
