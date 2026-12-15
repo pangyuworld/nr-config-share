@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  const localPreview = window.NRData.preview === true;
   // The existing GitHub App returns to the project root, in the same tab.
   const query = new URLSearchParams(location.search);
   const returning = query.has("state") && (query.has("code") || query.has("error"));
@@ -16,6 +17,8 @@
   const dock = document.getElementById("dock");
   const panel = document.getElementById("panel");
   const toast = document.getElementById("toast");
+  if (localPreview) document.getElementById("foot").innerHTML =
+    'OptiScalerNR 社区　·　本地体验版<span>所有内容仅保存在本浏览器</span>';
   const mobile = matchMedia("(max-width: 767px)");
   let route;
   let unmount;
@@ -36,7 +39,8 @@
     const [type, id, rest] = path.split("/");
     const params = new URLSearchParams(query);
     const entry = store.find(type === "edit" ? "topic/"+id : path);
-    const valid = rest === undefined && id !== "" && (type === "edit" ? entry?.mine && store.logged :
+    const valid = (localPreview || !["edit","me","write"].includes(type)) &&
+      rest === undefined && id !== "" && (type === "edit" ? entry?.mine && store.logged :
       (id ? Boolean(entry) : Object.hasOwn(view.labels,type)));
     return { type, id, path, params, entry, valid };
   }
@@ -68,6 +72,7 @@
   }
 
   function authDialog() {
+    if (!localPreview) return;
     openPanel(view.panel("登录社区", `<p>使用「本地玩家」体验发帖和回复。所有更改仅在当前浏览器保存。</p>
       <button type="button" class="btn primary full" data-action="mock-login">模拟登录</button>`));
   }
@@ -99,9 +104,15 @@
     unmount?.();
     unmount = null;
     route = parseLocation();
+    if (!localPreview && route.type === "write") {
+      location.replace(view.composeUrl(route.params));
+      return;
+    }
     const editing = route.valid && ["edit","write"].includes(route.type);
     document.body.dataset.page = route.valid ? route.type : "not-found";
-    const title = route.valid ? route.entry?.title || route.entry?.name || view.labels[route.type] : "内容不存在";
+    const pendingTopic = route.type === "topic" && store.issueStatus !== "ready";
+    const title = pendingTopic ? view.labels.forum :
+      route.valid ? route.entry?.title || route.entry?.name || view.labels[route.type] : "内容不存在";
     document.title = title + " · OptiScalerNR 社区";
     renderNav();
     main.innerHTML = view.page(route);
@@ -153,6 +164,7 @@
   }
 
   function comment(replyId, restoring = false) {
+    if (!localPreview) return;
     const reply = store.thread(route.path).find(item => item.id === replyId);
     const sheet = mobile.matches || restoring;
     closePanel();
@@ -327,4 +339,19 @@
   history.scrollRestoration = "manual";
   window.addEventListener("popstate", () => render(history.state?.y || 0));
   render(history.state?.y || 0);
+  if (!localPreview && route.type !== "write") store.loadIssues().then(() => {
+    // Only update the parts that depend on the snapshot. Keep inputs, focus,
+    // scroll position and any open game library dialog intact.
+    if (route.type === "topic") return render(history.state?.y || 0);
+    if (!route.valid) return;
+    if (["search","games","forum"].includes(route.type)) {
+      if (route.type === "forum") {
+        main.querySelector('[data-filter="tag"]').outerHTML = view.forumTagFilter(store.topics(),route.params);
+        main.querySelector(".filters").hidden = !store.topics().length;
+      }
+      main.querySelector("#results").innerHTML = view.results(route);
+    } else if (route.type === "home" || route.type === "game") {
+      main.querySelector("[data-discussions]").innerHTML = view.discussions(route.entry);
+    }
+  });
 })();

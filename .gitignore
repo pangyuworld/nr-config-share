@@ -1,2 +1,5 @@
 # Game covers live in the separate nr-game-covers repository.
 /assets/game-covers/
+
+# Optional sample content for preview.py, never published with the site.
+/local-fixtures.js

@@ -3,31 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/pangyuworld/nr-game-covers/; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/pangyuworld/nr-game-covers/; connect-src https://raw.githubusercontent.com/pangyuworld/nr-config-share/refs/heads/issue-data/issues.json; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1e1d29" media="(prefers-color-scheme: dark)">
   <title>OptiScalerNR 社区</title>
   <link rel="icon" href="./logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261215-2">
   <link rel="stylesheet" href="./editor.css">
   <script src="./markdown-it.min.js" defer></script>
-  <script src="./post-tags.js" defer></script>
-  <script src="./data.js" defer></script>
+  <script src="./post-tags.js?v=20261215-2" defer></script>
+  <script src="./data.js?v=20261215-2" defer></script>
   <script src="./art.js" defer></script>
-  <script src="./store.js" defer></script>
+  <script src="./store.js?v=20261215-2" defer></script>
   <script src="./editor.js" defer></script>
-  <script src="./views.js" defer></script>
-  <script src="./portal.js" defer></script>
+  <script src="./views.js?v=20261215-2" defer></script>
+  <script src="./portal.js?v=20261215-2" defer></script>
 </head>
 <body>
   <a class="skip" href="#content">跳到内容</a>
   <header id="header"></header>
   <main class="shell" id="content" tabindex="-1"></main>
-  <footer id="foot" class="shell">OptiScalerNR 社区　·　本地体验版<span>所有内容仅保存在本浏览器</span></footer>
+  <footer id="foot" class="shell">OptiScalerNR 社区<span><a href="https://github.com/pangyuworld/nr-config-share/issues">GitHub Issues</a></span></footer>
   <div id="dock"></div>
   <dialog id="panel" aria-labelledby="panel-title"></dialog>
   <div role="status" id="toast" hidden></div>
-  <noscript>请启用 JavaScript 以使用本地社区。</noscript>
+  <noscript>请启用 JavaScript 以浏览社区。</noscript>
 </body>
 </html>

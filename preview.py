@@ -1,17 +1,20 @@
 """Serve only the local portal's public assets on this computer."""
 from argparse import ArgumentParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
+LOCAL_FIXTURES = ROOT / "local-fixtures.js"
 ASSETS = {
     "index.html", "logo.svg", "styles.css", "editor.css",
     "markdown-it.min.js", "markdown-it.LICENSE.txt", "post-tags.js",
     "data.js", "art.js", "store.js", "editor.js", "views.js", "portal.js", "cover-worker.js",
 }
+BOARD_ASSETS = {"issues.html", "issues.css", "app.js", "config.js"}
 COVERS = ROOT.parent / "nr-game-covers" / "covers"
 COVER_FILES = {
     "/assets/game-covers/" + path.name: path for path in COVERS.glob("*")
@@ -30,14 +33,23 @@ class PortalHandler(SimpleHTTPRequestHandler):
 
     def send_head(self):
         path = urlsplit(self.path).path
+        has_fixtures = LOCAL_FIXTURES.is_file() and not LOCAL_FIXTURES.is_symlink()
         if path == "/":
             self.path = "/index.html"
+        elif path == "/data.js" and has_fixtures:
+            # Keep sample content entirely out of the static site's dependencies.
+            script = (ROOT / "data.js").read_bytes() + b"\n" + LOCAL_FIXTURES.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(script)))
+            self.end_headers()
+            return BytesIO(script)
         elif path in COVER_FILES:
             cover = COVER_FILES[path]
             if not cover.is_file() or cover.resolve() != cover:
                 self.send_error(404)
                 return None
-        elif path[1:] not in ASSETS:
+        elif path[1:] not in ASSETS and (has_fixtures or path[1:] not in BOARD_ASSETS):
             self.send_error(404)
             return None
         return super().send_head()

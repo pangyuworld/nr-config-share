@@ -4,7 +4,8 @@ const elements = Object.fromEntries([
   "repo-name", "repo-link", "reload", "issue-list", "list-status", "load-more",
   "compose-form", "issue-title", "issue-body", "submit-issue", "submit-status",
   "github-login", "github-logout", "github-auth-status", "compose-help",
-  "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error",
+  "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error", "style-code-field", "style-code",
+  "setup-field", "setup-status", "setup-inputs", "omit-setup",
   "compose", "compose-shortcut", "auth-test", "auth-test-region", "auth-test-status",
 ].map((id) => [id, document.getElementById(id)]));
 
@@ -31,6 +32,11 @@ const customTagFilter = document.createElement("select");
 const discoveredTags = new Map();
 let activeTag = "";
 const target = resolveRepository();
+const { setupFields } = window.NRData;
+const setupStorage = `issue-setup:${target?.slug}:v1`;
+const setupInputs = new Map();
+let versions = new Map();
+let setupGame = "";
 const authTestRegions = {
   hk: { label: "香港", configKey: "authHongKongApi" },
   "sh-test": { label: "上海", configKey: "authPreviewApi" },
@@ -170,7 +176,7 @@ function readIssueMetadata(issue) {
       ? issue.labels.map((label) => typeof label === "string" ? label : label?.name)
       : [];
     const tags = postTags.uniqueTags([...parsed.tags, ...githubTags]);
-    issueMetadata.set(issue, { body: parsed.body, game: parsed.game, tags, keys: new Set(tags.map(postTags.tagKey)) });
+    issueMetadata.set(issue, { body: parsed.body, game: parsed.game, setup: parsed.setup, tags, keys: new Set(tags.map(postTags.tagKey)) });
   }
   return issueMetadata.get(issue);
 }
@@ -387,6 +393,7 @@ function createCommentView(issue, card) {
       more.disabled = false;
     }
     renderList();
+    if (document.activeElement === input) input.scrollIntoView({ block: "nearest" });
   }
 
   const view = { number, card, section, input, button, feedback, renderList };
@@ -436,6 +443,13 @@ function renderIssue(issue) {
 
   const detail = document.createElement("div");
   detail.className = "issue-detail";
+  if (post.setup) {
+    const setup = makeText("div", "issue-setup", "");
+    for (const { key, label } of setupFields) {
+      if (post.setup[key]) setup.append(makeText("span", "", `${label} · ${post.setup[key]}`));
+    }
+    if (setup.childElementCount) detail.append(setup);
+  }
   const content = document.createElement("div");
   content.className = "issue-body markdown-body";
   detail.append(content, makeLink("issue-link", "在 GitHub 查看", issueUrl(issue.number)), createCommentView(issue, card).section);
@@ -637,10 +651,91 @@ function base64Url(bytes) {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function readSetup() {
+  return Object.fromEntries(Array.from(setupInputs, ([key, input]) => [key, input.value.trim()]).filter(([, value]) => value));
+}
+
+function setupDefaults() {
+  try {
+    return JSON.parse(localStorage.getItem(setupStorage)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function showSetupStatus() {
+  const skipped = elements["omit-setup"].checked;
+  const count = Object.keys(readSetup()).length;
+  elements["setup-inputs"].hidden = skipped;
+  elements["setup-status"].textContent = skipped ? "本帖不附带" : count ? `将公开 ${count} 项` : "选填";
+}
+
+function restoreSetup(draft) {
+  const saved = setupDefaults();
+  versions = new Map(Object.entries(saved.versions ?? {}));
+  setupGame = elements["related-game"].value.trim().normalize();
+  const source = draft ? draft.setup : { ...saved.common, gameVersion: versions.get(setupGame) };
+  for (const [key, input] of setupInputs) {
+    const value = source?.[key];
+    input.value = typeof value === "string" ? value.slice(0, input.maxLength) : "";
+  }
+  elements["omit-setup"].checked = Boolean(draft?.omitSetup);
+  elements["setup-field"].open = Boolean(draft?.setupOpen);
+  showSetupStatus();
+}
+
+function rememberSetup() {
+  if (elements["omit-setup"].checked) return;
+  const { gameVersion, ...common } = readSetup();
+  const saved = new Map(Object.entries(setupDefaults().versions ?? {}));
+  if (setupGame) {
+    if (gameVersion) saved.set(setupGame, gameVersion);
+    else saved.delete(setupGame);
+  }
+  try {
+    localStorage.setItem(setupStorage, JSON.stringify({ common, versions: Object.fromEntries(saved) }));
+  } catch {
+    // Browser storage is optional and the Issue has already been published.
+  }
+}
+
+function initializeSetup() {
+  for (const { key, label, hint, options } of setupFields) {
+    const field = makeText("label", "", label);
+    const input = document.createElement("input");
+    Object.assign(input, { name: key, className: "control", maxLength: 64, placeholder: hint, autocomplete: "off" });
+    field.append(input);
+    if (options) {
+      const list = document.createElement("datalist");
+      list.id = "choices-" + key;
+      for (const value of options) list.append(new Option(value, value));
+      input.setAttribute("list", list.id);
+      field.append(list);
+    }
+    elements["setup-inputs"].append(field);
+    setupInputs.set(key, input);
+  }
+  elements["setup-field"].addEventListener("input", showSetupStatus);
+  elements["related-game"].addEventListener("input", () => {
+    const game = elements["related-game"].value.trim().normalize();
+    if (game === setupGame) return;
+    const version = setupInputs.get("gameVersion");
+    versions.set(setupGame, version.value);
+    setupGame = game;
+    const value = versions.get(game);
+    version.value = typeof value === "string" ? value.slice(0, version.maxLength) : "";
+    showSetupStatus();
+  });
+}
+
 function captureDraft() {
   return {
     title: elements["issue-title"].value,
     body: elements["issue-body"].value,
+    styleCode: elements["style-code"].value,
+    setup: readSetup(),
+    omitSetup: elements["omit-setup"].checked,
+    setupOpen: elements["setup-field"].open,
     selectedTags: presetInputs.filter((input) => input.checked).map((input) => input.value),
     game: elements["related-game"].value,
     customTags: elements["custom-tags"].value,
@@ -650,7 +745,10 @@ function captureDraft() {
 function restoreDraft(draft) {
   elements["issue-title"].value = draft?.title ?? "";
   elements["issue-body"].value = draft?.body ?? "";
+  elements["style-code"].value = draft?.styleCode ?? "";
+  elements["style-code-field"].open = Boolean(draft?.styleCode);
   elements["related-game"].value = draft?.game ?? "";
+  restoreSetup(draft);
   elements["custom-tags"].value = draft?.customTags ?? "";
   const selected = Array.isArray(draft?.selectedTags) ? draft.selectedTags : [];
   for (const input of presetInputs) input.checked = selected.includes(input.value);
@@ -758,6 +856,19 @@ function authMessage(code, comment = false) {
   }
 }
 
+function openPortalTarget(url) {
+  if (url.hash === "#compose") {
+    const input = elements["related-game"];
+    const game = url.searchParams.get("game") ?? "";
+    if (!input.value && game.length <= input.maxLength && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(game)) {
+      input.value = game.trim();
+    }
+    return;
+  }
+  const reply = /^#reply-([1-9]\d*)$/.exec(url.hash);
+  if (reply && Number.isSafeInteger(Number(reply[1]))) returningComment = { number: Number(reply[1]) };
+}
+
 function setLoginFeedback(message, isError = false) {
   if (returningComment) {
     returningComment.message = message;
@@ -785,7 +896,13 @@ async function initializeAuth() {
   if (activeSession(saved)) githubSession = saved;
   else clearAuthStorage("session");
   updateAuthControls();
-  if (!returned) return;
+  if (!returned) {
+    if (canPost) {
+      openPortalTarget(callbackUrl);
+      restoreSetup();
+    }
+    return;
+  }
 
   const pending = readAuthStorage("pending");
   clearAuthStorage("pending");
@@ -836,7 +953,6 @@ async function initializeAuth() {
 }
 
 async function restoreCommentPost() {
-  if (!returningComment) return;
   const { number, message, isError } = returningComment;
   returningComment = undefined;
   if (!commentViews.has(number)) {
@@ -858,10 +974,15 @@ async function restoreCommentPost() {
     setStatus("submit-status", "原帖已关闭或暂不可访问。", true);
     return;
   }
-  view.card.open = true;
   view.input.value = commentDrafts.get(number) ?? "";
   setFeedback(view.feedback, message, isError);
-  view.input.focus();
+  if (view.card.open) {
+    view.input.focus();
+  } else {
+    // The toggle handlers render the post and its comments above the reply field.
+    view.card.addEventListener("toggle", () => view.input.focus(), { once: true });
+    view.card.open = true;
+  }
 }
 
 async function submitComment(event, view) {
@@ -908,14 +1029,21 @@ function readDraft() {
   const draft = captureDraft();
   let body;
   try {
-    body = postTags.formatIssueBody(draft.body, draft.selectedTags, draft.customTags, draft.game);
+    body = postTags.formatIssueBody(draft.body, draft.selectedTags, draft.customTags, draft.game, draft.omitSetup ? null : draft.setup);
+    if (draft.styleCode.trim()) {
+      // Keep the Markdown metadata at the very start, even for a post with no description.
+      const { body: content } = postTags.parseFrontMatter(body);
+      const header = body.slice(0, body.length - content.length);
+      const separator = header && !header.endsWith("\n") ? "\n\n" : "";
+      body = header + separator + postTags.formatStyleCode(content, draft.styleCode);
+    }
   } catch (error) {
     setStatus("tag-error", error.message, true);
     return null;
   }
   setStatus("tag-error", "");
   if (body.length > elements["issue-body"].maxLength) {
-    setStatus("submit-status", "正文和标签合计过长。请缩短正文后再提交。", true);
+    setStatus("submit-status", "正文、风格码和标签合计过长，请缩短后再提交。", true);
     elements["issue-body"].focus();
     return null;
   }
@@ -924,8 +1052,8 @@ function readDraft() {
 
 function setPosting(value) {
   posting = value;
-  for (const id of ["issue-title", "issue-body", "related-game", "custom-tags"]) elements[id].disabled = value;
-  for (const input of presetInputs) input.disabled = value;
+  for (const id of ["issue-title", "issue-body", "related-game", "custom-tags", "style-code"]) elements[id].disabled = value;
+  for (const input of [...presetInputs, ...setupInputs.values(), elements["omit-setup"]]) input.disabled = value;
   updateAuthControls();
 }
 
@@ -947,7 +1075,10 @@ async function submitIssue(event) {
     const data = await requestAuth("/issues", draft, githubSession.session);
     if (!Number.isSafeInteger(data?.number) || data.number < 1) throw new Error(authMessage("upstream_error"));
     if (isOpenPost(data)) recentIssues.set(data.number, { ...data, comments: [] });
+    rememberSetup();
     elements["compose-form"].reset();
+    restoreSetup();
+    elements["style-code-field"].open = false;
     const status = setStatus("submit-status", "已创建 ");
     status.append(makeLink("issue-link", `Issue #${data.number}`, issueUrl(data.number)));
     if (!matchesTag(data)) activeTag = "";
@@ -974,7 +1105,7 @@ window.addEventListener("pageshow", (event) => {
 elements.reload.addEventListener("click", () => loadIssues(true, true));
 elements["load-more"].addEventListener("click", () => loadIssues(false));
 elements["issue-title"].addEventListener("input", () => elements["issue-title"].setCustomValidity(""));
-for (const id of ["preset-tags", "related-game", "custom-tags", "issue-body"]) {
+for (const id of ["preset-tags", "related-game", "custom-tags", "issue-body", "setup-field"]) {
   elements[id].addEventListener("input", () => setStatus("tag-error", ""));
 }
 elements["compose-form"].addEventListener("submit", submitIssue);
@@ -988,6 +1119,7 @@ if (authTestRegion) {
     : `${authTestService.label}测试节点暂不可用。`;
 }
 initializeTagControls();
+initializeSetup();
 if (target) {
   elements["repo-name"].textContent = target.slug;
   elements["repo-link"].href = target.web;
@@ -1000,4 +1132,10 @@ if (target) {
   setStatus("list-status", "请在 config.js 中填写 owner 和 repo 后重新加载页面。", true);
 }
 
-Promise.all([initializeAuth(), target ? loadIssues() : undefined]).then(restoreCommentPost);
+Promise.all([initializeAuth(), target ? loadIssues() : undefined]).then(() => {
+  if (returningComment) return restoreCommentPost();
+  // On mobile, loading the list moves the form below the initial anchor position.
+  if (canPost && location.hash === "#compose" && document.activeElement === document.body) {
+    elements.compose.scrollIntoView();
+  }
+});

@@ -4,6 +4,7 @@ window.NRViews = (() => {
   const { games, configs, guides, categories, links, setupFields,
     catalogueDate, performanceTiers, gameSources } = window.NRData;
   const store = window.NRStore;
+  const localPreview = window.NRData.preview === true;
   const art = window.NRArt;
   const labels = {
     home: "首页", guides: "软件教程", configs: "大神特调", forum: "社区讨论",
@@ -44,8 +45,16 @@ window.NRViews = (() => {
     window.PostTags.renderMarkdown(node, text || "");
     return `<div class="markdown-body">${node.innerHTML}</div>`;
   };
-  const go = (path, text, css = "", attrs = "") =>
-    `<a href="#/${esc(path)}" class="${css}" ${attrs}>${text}</a>`;
+  function composeUrl(params) {
+    const game = getGame(params.get("game"));
+    return "./issues.html" + (game ? "?game="+encodeURIComponent(game.name) : "") + "#compose";
+  }
+  function go(path, text, css = "", attrs = "") {
+    const [type,query] = path.split("?");
+    const href = !localPreview && type === "write" ? composeUrl(new URLSearchParams(query)) : "#/"+path;
+    return `<a href="${esc(href)}" class="${css}" ${attrs}>${text}</a>`;
+  }
+  const replyLink = (id,css) => `<a href="./issues.html#reply-${esc(id)}" class="${css}">${icon("write",16)}写评论</a>`;
   const action = (key, text, css = "", attrs = "") =>
     `<button type="button" data-action="${key}" class="${css}" ${attrs}>${text}</button>`;
   const current = active => active ? 'aria-current="page"' : "";
@@ -101,6 +110,12 @@ window.NRViews = (() => {
     go(path, '查看全部' + icon("right",14), "sub-link", `aria-label="查看全部${esc(name)}"`) : extra}</div>`;
   const heading = (title, end = "") => `<div class="page-heading"><h1>${esc(title)}</h1>${end}</div>`;
   const blank = text => `<p class="empty">${esc(text)}</p>`;
+  function discussionStatus() {
+    if (store.issueStatus === "loading") return blank("正在加载讨论…");
+    if (store.issueStatus === "error") return `<p class="empty">暂时无法加载讨论。
+      <a class="text-btn" href="./issues.html">前往 GitHub 公开讨论${icon("right",16)}</a></p>`;
+    return "";
+  }
 
   function elapsed(stamp) {
     const minutes = Math.floor((Date.now() - stamp) / 60000);
@@ -122,7 +137,8 @@ window.NRViews = (() => {
         `<span class="desktop">${labels[key]}</span><span class="mobile">${shortLabels[i]}</span>`, "", current(section === key))).join("")}</nav>
       <div class="top-actions">
         ${go("search",icon("find",20),type === "home" ? "desktop" : "",'aria-label="搜索"')}
-        ${store.logged ? go("me", user, "account", 'aria-label="个人中心"') :
+        ${!localPreview ? (store.compact ? go("more",icon("more"),"mobile",'aria-label="更多与手机布局"') : "") :
+          store.logged ? go("me", user, "account", 'aria-label="个人中心"') :
           action("login", user, store.compact ? "account desktop" : "account", 'aria-label="登录"') +
           (store.compact ? go("me", user, "account mobile", 'aria-label="个人中心与手机布局"') : "")}
         ${go("write", icon("add",18)+"发帖","btn primary quick-post")}
@@ -134,6 +150,7 @@ window.NRViews = (() => {
   function dock({type,entry}) {
     if (["edit","write","search","me"].includes(type)) return "";
     if (entry && type === "game") return `<div class="actions">${go("write?game="+entry.id, icon("write",17)+"在本游戏发帖","btn primary")}</div>`;
+    if (!localPreview && entry && type === "topic") return `<div class="actions">${replyLink(entry.id,"btn primary")}</div>`;
     if (entry && type === "config") return `<div class="actions">
       ${action("comment",icon("reply"),"mini",'aria-label="写评论"')}
       ${action("pc",icon("pc",17)+"电脑上用","btn soft")}
@@ -187,6 +204,8 @@ window.NRViews = (() => {
   }
 
   function topicRows(list, { home = false, latest = false } = {}) {
+    if (store.issueStatus !== "ready") return discussionStatus();
+    if (!store.topics().length) return blank("暂无讨论");
     if (!list.length) return blank("没有匹配的主题，换个筛选条件试试。");
     return list.map((post,i) => {
       const comments = store.thread("topic/"+post.id);
@@ -200,7 +219,7 @@ window.NRViews = (() => {
       return go("topic/"+post.id, `${face(post.author,[0,2,1,3][i%4])}
         <span class="row-text"><strong class="topic-title">${esc(post.title)}</strong>
         <span class="meta">${labels}
-        <span>${esc(post.author)}${game ? `<span class="desktop"> · ${esc(game.name)}</span>` : ""}
+        <span>${localPreview ? "" : "#"+post.id+" · "}${esc(post.author)}${game ? `<span class="desktop"> · ${esc(game.name)}</span>` : ""}
         · ${last ? "回复于 " : ""}${elapsed(last ? last.time : post.time)}</span></span>
         ${home ? "" : setupSummary(post.setup)}</span>
         <span class="count" aria-label="${comments.length} 条回复">${icon("reply",16)}${comments.length}</span>`,
@@ -228,7 +247,37 @@ window.NRViews = (() => {
     </div>`;
   }
 
-  const findLink = go("search",icon("find",18)+"游戏名、简称或配置编号"+icon("arrow",18),"finder");
+  const findLink = go("search",icon("find",18)+(localPreview ? "游戏名、简称或配置编号" : "搜索游戏或帖子")+icon("arrow",18),"finder");
+
+  function discussions(game) {
+    if (!game) return head("最新讨论","forum")+topicRows(store.topics().slice(0,4),{home:true});
+    const list = store.topics().filter(t=>t.game === game.id);
+    return head("玩家分享与讨论","forum?game="+game.id) +
+      (list.length ? topicRows(list) : discussionStatus() || blank("还没有讨论，欢迎分享这款游戏的配置和画面体验。"));
+  }
+
+  function publicHome() {
+    const picks = games.slice(0,3).map((game,i) => go("game/"+game.id,
+      cover(game)+`<span class="row-text"><strong>${esc(game.name)}</strong><span class="meta">${esc(game.genre)}</span></span>`,
+      "row library-pick"+(i === 2 ? " extra-config" : ""))).join("");
+    return `<div class="hero desktop">
+      <div class="scenery" aria-hidden="true"><div class="art">${art.scene()}</div></div>
+      <div class="copy"><h1>OptiScalerNR 社区</h1><p>分享风格码，交流游戏画面调校经验。</p>
+        <div class="flow">
+          ${go("forum",icon("forum",19)+labels.forum,"btn")}
+          ${go("games",icon("games",19)+"浏览游戏库","btn translucent")}
+        </div>
+      </div>
+    </div>
+    <section class="mobile portal-intro">
+      <div class="banner"><div class="art" aria-hidden="true">${art.scene(true)}</div>
+        <h1>OptiScalerNR 社区</h1>${findLink}</div>
+    </section>
+    <div class="home-grid">
+      <section class="box latest" aria-live="polite" data-discussions>${discussions()}</section>
+      <section class="box picks">${head(labels.games,"games")}<div class="picks-list">${picks}</div></section>
+    </div>`;
+  }
 
   function home() {
     const intro = '<div class="hero desktop">'+compare(() => art.scene(),true)+`
@@ -396,26 +445,29 @@ window.NRViews = (() => {
       const matchingGames = q ? games.filter(g => globalGameSearch(q,g)) : games.filter(g=>configs.some(c=>c.game===g.id));
       const matchingGuides = guides.filter(g => matches(q,g.title,g.desc,g.category,...g.sections.flatMap(s=>[s.title,s.body])));
       const section = (label,html) => `<section class="box">${head(label)}${html}</section>`;
-      const examples = `<div class="flow suggestions">${["CP2077","黑猴","NR-2077"].map(word =>
-        action("suggest", word,"chip",`data-word="${word}"`)).join("")}</div>`;
+      const examples = localPreview ? `<div class="flow suggestions">${["CP2077","黑猴",configs[0]?.id].filter(Boolean).map(word =>
+        action("suggest", esc(word),"chip",`data-word="${esc(word)}"`)).join("")}</div>` : "";
+      if (!localPreview && !q) return section("最新讨论",topicRows(store.topics().slice(0,6)));
       const found = [
         matchingGames.length ? gameCards(matchingGames) : "",
         matchingConfigs.length ? section(labels.configs,configRows(matchingConfigs)) : "",
         q && matchingGuides.length ? section("软件教程",guideRows(matchingGuides)) : "",
         q && matchingTopics.length ? section("社区讨论",topicRows(matchingTopics)) : "",
       ];
-      return examples+(found.join("") || blank("没有匹配的内容，试试游戏简称或配置编号。"));
+      return examples+((found.join("") + discussionStatus()) || blank("没有匹配的内容，试试其他关键词。"));
     }
 
     if (type === "configs") return `<section class="box">${configRows(matchingConfigs)}</section>`;
 
     const active = (group || "").trim();
-    const filters = ["",...categories].map((c,i) => action("category",c || "全部",
+    const sections = localPreview ? categories : categories.filter(c => store.topics().some(t => t.category === c));
+    const filters = ["",...sections].map(c => action("category",c || "全部",
       "chip", `data-value="${c}" ${pressed(c === active)}`)).join("");
     const lastTime = p => store.thread("topic/"+p.id).at(-1)?.time ?? p.time;
     if (sort === "reply") matchingTopics.sort((a,b)=>lastTime(b)-lastTime(a));
     const count = Math.max(6, Number(params.get("count")) || 6);
     const list = matchingTopics.slice(0,count);
+    if (!store.topics().length) return `<section class="box">${topicRows([])}</section>`;
     return `<div class="flow categories" role="group" aria-label="板块">${filters}</div>
       <section class="box">${topicRows(list,{latest:sort === "reply"})}</section>
       ${matchingTopics.length > count ? action("load","加载更多","btn soft centered") : ""}
@@ -426,17 +478,17 @@ window.NRViews = (() => {
     const { type, params } = route;
     const input = {
       forum:"搜索帖子、作者、显卡或版本",
-      configs:"搜索配置名、游戏或编号", search:"搜索游戏、配置编号、教程或帖子",
+      configs:"搜索配置名、游戏或编号", search:localPreview ? "搜索游戏、配置编号、教程或帖子" : "搜索游戏或帖子",
     }[type];
     const tagged = type === "forum" ? forumTagFilter(store.topics(),params) :
       select("tag","筛选标签",[["","全部标签"], ...new Set(configs.flatMap(item=>item.tags))],params);
-    const status = select("scope","主题状态",[["","全部主题"],["featured","精华主题"],["solved","已解决"]],params);
+    const status = localPreview ? select("scope","主题状态",[["","全部主题"],["featured","精华主题"],["solved","已解决"]],params) : "";
     const sort = select("sort","主题排序",[["","最新发布"],["reply","最新回复"]],params);
     const more = { forum: byGame(params)+tagged+status+sort, configs: byGame(params)+tagged }[type] || "";
-    const publicBoard = type === "forum" && location.hostname.endsWith(".github.io")
+    const publicBoard = type === "forum" && !localPreview
       ? `<a class="text-btn" href="./issues.html">GitHub 公开讨论${icon("right",16)}</a>` : "";
     return `${type === "search" ? back() : ""}${heading(labels[type], publicBoard)}
-      <div class="filters">${lookup(input,params.get("q"))}${more ? '<div class="selects">'+more+'</div>' : ""}</div>
+      <div class="filters" ${type === "forum" && !store.topics().length ? "hidden" : ""}>${lookup(input,params.get("q"))}${more ? '<div class="selects">'+more+'</div>' : ""}</div>
       <div class="results" id="results" aria-live="polite">${results(route)}</div>`;
   }
 
@@ -466,7 +518,6 @@ window.NRViews = (() => {
   }
 
   function gamePage({ entry:game }) {
-    const list = store.topics().filter(t=>t.game === game.id);
     const related = configs.filter(x=>x.game===game.id);
     const record = store.gameRecord(game.id);
     const marked = [sourceName(record.source), record.installed && (record.installed==="yes"?"已安装":"未安装")].filter(Boolean);
@@ -490,29 +541,30 @@ window.NRViews = (() => {
             <h3>${game.focus}</h3><p>${game.desc}</p>
             ${status ? `<div class="support-line"><strong>${dlssLabels[game.dlss]}</strong><p>${status}</p></div>` : ""}
           </section>
-          <section class="box">${head("玩家分享与讨论","forum?game="+game.id)}
-            ${list.length ? topicRows(list) : blank("还没有讨论，欢迎分享这款游戏的配置和画面体验。")}</section>
+          <section class="box" aria-live="polite" data-discussions>${discussions(game)}</section>
         </div>
         <div class="stack game-side">
           <section class="box game-notes">${head(game.presets ? labels.configs+"方向" : "通用档位")}
             <div class="tags">${tags(presets)}</div><p class="muted">${hint}</p>
           </section>
           ${related.length ? `<section class="box">${head(labels.configs)}${configRows(related)}</section>` : ""}
-          ${go("guide/import",square("guides",0)+"如何导入风格码？"+icon("right",16),"box lesson")}</div>
+          ${store.find("guide/import") ? go("guide/import",square("guides",0)+"如何导入风格码？"+icon("right",16),"box lesson") : ""}</div>
       </div>`;
   }
 
   function comments(path) {
     const list = store.thread(path);
+    const compose = localPreview ? action("comment",icon("write",16)+"写评论","text-btn desktop") :
+      replyLink(path.split("/")[1],"text-btn desktop");
     const rows = list.map((c,i) => {
       const reply = c.parent ? action("locate","回复 @"+esc(c.replyTo),"quote-ref",`data-id="${esc(c.parent)}"`) : "";
       return `<article id="c-${esc(c.id)}" class="comment">
         ${face(c.author,(i+1)%4)}<div class="row-text">
           <div class="flow"><strong>${esc(c.author)}</strong><small>${elapsed(c.time)} · ${i+1} 楼</small>
-          ${action("reply","回复","sub-link",`data-id="${esc(c.id)}" aria-label="回复 ${esc(c.author)}"`)}</div>
+          ${localPreview ? action("reply","回复","sub-link",`data-id="${esc(c.id)}" aria-label="回复 ${esc(c.author)}"`) : ""}</div>
           ${reply}${md(c.body)}</div></article>`;
     }).join("");
-    return `<section class="box comments" id="comments">${head("评论 · "+list.length,"",action("comment",icon("write",16)+"写评论","text-btn desktop"))}
+    return `<section class="box comments" id="comments">${head("评论 · "+list.length,"",compose)}
       ${rows || blank("还没有评论，欢迎分享使用体验。")}
       <div id="inline-compose"></div></section>`;
   }
@@ -520,7 +572,7 @@ window.NRViews = (() => {
   function codeBlock({code}, compact = false) {
     const copy = action("copy-code",icon("copy",16)+"复制风格码","text-btn");
     const raw = `<pre><code>${esc(code)}</code></pre>`;
-    const hint = code.startsWith("NR-DEMO") ? "<small>仅供演示，无法导入游戏。</small>" : "";
+    const hint = localPreview && window.NRData.codePrefix && code.startsWith(window.NRData.codePrefix) ? "<small>仅供演示，无法导入游戏。</small>" : "";
     if (compact) return `<section class="code-block topic-code">
       <details><summary><strong>风格码</strong><small>OptiScalerNR</small></summary>${raw}</details>
       ${copy}${hint}</section>`;
@@ -546,7 +598,7 @@ window.NRViews = (() => {
         ${game ? go("game/"+game.id,icon("games",18)+game.name,"text-btn") : ""}
         ${x.tags.map(t=>go("forum?tag="+encodeURIComponent(t),"#"+esc(t),"sub-link")).join("")}</div>
       ${topicBody(x)}
-      <div class="flow end">${share}</div>
+      <div class="flow end">${localPreview ? "" : `<a class="sub-link" href="https://github.com/pangyuworld/nr-config-share/issues/${x.id}">GitHub #${x.id}${icon("external",15)}</a>`}${share}</div>
     </article>${comments(path)}</div>`;
   }
 
@@ -606,18 +658,21 @@ window.NRViews = (() => {
   function more() {
     return `<div class="stack reading">${heading("全部栏目")}<div class="box">
       ${tabs.slice(1).map((k,i)=>go(k,square(k,i)+labels[k]+icon("right",18),"row")).join("")}
-      ${go("me",square("user",0)+"个人中心"+icon("right",18),"row")}</div>${settings()}</div>`;
+      ${localPreview ? go("me",square("user",0)+"个人中心"+icon("right",18),"row") : ""}</div>${settings()}</div>`;
   }
 
   const pages = {
-    home, guides: () => heading(labels.guides)+`<section class="box">${guideRows(guides)}</section>`,
+    home: localPreview ? home : publicHome, guides: () => heading(labels.guides)+`<section class="box">${guideRows(guides)}</section>`,
     configs: catalogue, forum: catalogue, games: gameCatalogue, links: linksPage,
     game: gamePage, guide: guidePage, topic: topicPage, config: configPage,
     search: catalogue, me: account, more, write: () => "", edit: () => "",
   };
 
   function page(route) {
-    if (!route.valid) return `<section class="box lost"><h1>找不到这篇内容</h1><p>它可能只保存在另一台设备上。</p>${go("home","返回首页","btn primary")}</section>`;
+    if (route.type === "topic" && store.issueStatus !== "ready") return `<section class="box">${discussionStatus()}</section>`;
+    if (!route.valid) return `<section class="box lost"><h1>找不到这篇内容</h1>${go("home","返回首页","btn primary")}</section>`;
+    const list = {guides,configs,links}[route.type];
+    if (list && !list.length) return heading(labels[route.type])+`<section class="box">${blank("暂无"+labels[route.type])}</section>`;
     return pages[route.type](route);
   }
 
@@ -652,6 +707,6 @@ window.NRViews = (() => {
     </div>`;
   }
 
-  return { labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame,
-    recordPanel, libraryInfo };
+  return { labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame, composeUrl,
+    recordPanel, libraryInfo, discussions, forumTagFilter };
 })();

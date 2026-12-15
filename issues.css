@@ -458,6 +458,12 @@ pre.issue-body { white-space: pre-wrap; }
 }
 
 .tag-guide summary { width: fit-content; color: var(--violet-dark); cursor: pointer; }
+#setup-field > label { display: flex; gap: 5px; align-items: center; margin-block: 8px; font-size: 0.8rem; }
+#setup-inputs { display: grid; gap: 8px; }
+#setup-inputs label { display: grid; gap: 3px; min-width: 0; }
+#setup-status { color: var(--violet); }
+.issue-setup { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.issue-setup span { background: var(--violet-soft); padding: 3px 7px; border-radius: 6px; overflow-wrap: anywhere; font-size: 0.8rem; }
 .tag-guide p { margin: 6px 0 2px; }
 .tag-guide pre { margin: 5px 0 0; padding: 7px 9px; border-radius: 7px; background: #f6f1fb; white-space: pre-wrap; overflow-wrap: anywhere; }
 

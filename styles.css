@@ -98,6 +98,7 @@ small, .meta, .count { font-size: 13px; }
 #content { padding-top: 26px; min-height: 65vh; }
 #foot { text-align: center; padding: 25px 0; font-size: 12px; color: var(--sub); }
 #foot span::before { content: " · "; }
+#foot a:hover { color: var(--brand); }
 .flow, .tags { flex-wrap: wrap; }
 .spread, .section-head, .sheet-head, .page-heading { justify-content: space-between; }
 .end { justify-content: flex-end; }
@@ -160,7 +161,7 @@ small, .meta, .count { font-size: 13px; }
 /* Lists, cards and context labels */
 .row, .comment, .lesson, .profile, .game-title { display: flex; align-items: center; gap: 14px; }
 .row, .comment { width: 100%; min-height: 79px; padding: 14px 0; border-top: 1px solid var(--line); }
-.row:first-child:not(.config-row), .results .box > .row:first-child { border-top: none; }
+.row:first-child:not(.config-row,.library-pick), .results .box > .row:first-child { border-top: none; }
 .row-text { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 5px; }
 .row-text strong { font-size: 15px; line-height: 1.48; }
 .topic-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -196,6 +197,8 @@ small, .meta, .count { font-size: 13px; }
 .lesson .row-text { gap: 2px; }
 .lesson > svg, .row > svg { margin-left: auto; color: var(--sub); }
 .empty { text-align: center; color: var(--sub); padding: 40px 10px; }
+.latest { display: flex; flex-direction: column; }
+.latest .empty { margin-block: auto; }
 /* Game catalogue and per-game comparison notes */
 .library-search { display: flex; gap: 8px; margin-bottom: 8px; }
 .library-search .lookup { min-width: 0; }
@@ -445,6 +448,8 @@ body:has(#panel[open]) { overflow: hidden; }
   .picks .row-text { gap: 1px; }
   .picks .row-text strong { order: 1; font-size: 12px; color: var(--sub); font-weight: 400; }
   .picks .meta { color: var(--ink); font-size: 15px; line-height: 1.4; font-weight: 600; }
+  .library-pick .row-text strong { order: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .library-pick .row-text .meta { font-size: 12px; font-weight: 400; color: var(--sub); }
   .extra-config, .extra-topic { display: none; }
   .row { min-height: 0; padding: 12px 0; gap: 11px; }
   .row-text strong { font-weight: 580; }

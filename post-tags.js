@@ -5,6 +5,10 @@ window.PostTags = (() => {
   const maxTags = 12;
   const maxTagLength = 50;
   const maxGameLength = 100;
+  const setupFields = () => window.NRData?.setupFields ?? [];
+  const setupName = key => "nr_" + key.toLowerCase();
+  const validSetup = value => typeof value === "string" && value.trim() && value.length <= 64 &&
+    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
   const tagKey = (value) => typeof value === "string" ? value.trim().normalize("NFC").toLowerCase() : "";
 
   function normalizeTag(value) {
@@ -107,7 +111,7 @@ window.PostTags = (() => {
     return value.length <= maxGameLength && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
   }
 
-  function readGameField(field) {
+  function readTextField(field) {
     if (field.lines.some((line) => !/^\s*(?:#.*)?$/.test(line))) return null;
     const value = field.value.trim();
     if (!value || value.startsWith("#")) return "";
@@ -144,6 +148,7 @@ window.PostTags = (() => {
     const tags = [];
     let hasTagField = false;
     const gameFields = [];
+    const setup = {};
     let game = "";
     let malformedGame = false;
     for (const entry of fields) {
@@ -155,16 +160,21 @@ window.PostTags = (() => {
         notes.push(...entry.lines.filter((line) => /^\s*#/.test(line)));
       } else if (entry.name === "game") {
         gameFields.push(entry);
-        const value = readGameField(entry);
+        const value = readTextField(entry);
         if (value === null) malformedGame = true;
         else game = value;
       } else {
-        notes.push(entry.heading, ...entry.lines);
+        const field = setupFields().find(item => setupName(item.key) === entry.name);
+        const value = field && readTextField(entry);
+        if (validSetup(value)) {
+          setup[field.key] = value;
+          notes.push(...entry.lines.filter(line => /^\s*#/.test(line)));
+        } else notes.push(entry.heading, ...entry.lines);
       }
     }
-    if (!hasTagField && !gameFields.length) return null;
+    if (!hasTagField && !gameFields.length && !Object.keys(setup).length) return null;
     const body = rest.slice(closing.index + closing[0].length).replace(/^\r?\n/, "");
-    return { body, tags, notes, game, gameFields, hasTagField, malformedGame };
+    return { body, tags, notes, game, gameFields, hasTagField, malformedGame, setup };
   }
 
   function parseFrontMatter(markdown) {
@@ -173,10 +183,10 @@ window.PostTags = (() => {
     if (!header || header.malformed) return { body, tags: [], game: "" };
     const validName = !header.malformedGame && validGame(header.game);
     if (!validName && !header.hasTagField) return { body, tags: [], game: "" };
-    return { body: header.body, tags: uniqueTags(header.tags), game: validName ? header.game : "" };
+    return { body: header.body, tags: uniqueTags(header.tags), game: validName ? header.game : "", setup: header.setup };
   }
 
-  function formatIssueBody(markdown, selectedTags, customTags, game = "") {
+  function formatIssueBody(markdown, selectedTags, customTags, game = "", setup = {}) {
     const header = readFrontMatter(markdown);
     if (header?.malformed) {
       throw new Error("Markdown 头部标签格式不正确。请用 tags: [标签一, 标签二] 或 Markdown 头部列表格式。");
@@ -194,18 +204,31 @@ window.PostTags = (() => {
     if (!validGame(suppliedGame)) {
       throw new Error(`相关游戏请填写一行文字，最多 ${maxGameLength} 个字符。`);
     }
-    if (!supplied.length && !suppliedGame && (!header || tags.length === header.tags.length)) return markdown;
+    // An explicit opt-out also removes recognized settings pasted with a post.
+    const omitSetup = setup === null && Object.keys(header?.setup ?? {}).length > 0;
+    const settings = omitSetup ? {} : { ...header?.setup };
+    for (const { key, label } of setupFields()) {
+      if (!setup?.[key]) continue;
+      if (!validSetup(setup[key])) throw new Error(`${label}请填写单行文字，最多 64 个字符。`);
+      settings[key] = setup[key].trim();
+    }
+    if (!omitSetup && !supplied.length && !suppliedGame && !Object.keys(settings).length &&
+        (!header || tags.length === header.tags.length)) return markdown;
 
     const headerLines = ["---"];
     if (tags.length || header?.hasTagField) {
       headerLines.push("tags:", ...tags.map((tag) => `  - ${JSON.stringify(tag)}`));
     }
     if (suppliedGame) headerLines.push(`game: ${JSON.stringify(suppliedGame)}`);
+    for (const [key,value] of Object.entries(settings)) {
+      headerLines.push(`${setupName(key)}: ${JSON.stringify(value)}`);
+    }
     for (const field of header?.gameFields ?? []) {
       if (suppliedGame) headerLines.push(...field.lines.filter((line) => /^\s*#/.test(line)));
       else headerLines.push(field.heading, ...field.lines);
     }
     if (header) headerLines.push(...header.notes);
+    if (headerLines.length === 1) return header.body;
     headerLines.push("---");
     const body = header ? header.body : markdown;
     return body ? `${headerLines.join("\n")}\n\n${body}` : headerLines.join("\n");
