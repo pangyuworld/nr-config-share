@@ -50,14 +50,8 @@ window.NRViews = (() => {
     window.PostTags.renderMarkdown(node, text || "");
     return `<div class="markdown-body">${node.innerHTML}</div>`;
   };
-  function composeUrl(params) {
-    const game = getGame(params.get("game"));
-    return "./issues.html" + (game ? "?game="+encodeURIComponent(game.name) : "") + "#compose";
-  }
   function go(path, text, css = "", attrs = "") {
-    const [type,query] = path.split("?");
-    const href = !localPreview && type === "write" ? composeUrl(new URLSearchParams(query)) : "#/"+path;
-    return `<a href="${esc(href)}" class="${css}" ${attrs}>${text}</a>`;
+    return `<a href="${esc("#/" + path)}" class="${css}" ${attrs}>${text}</a>`;
   }
   const replyLink = (id,css) => `<a href="./issues.html#reply-${esc(id)}" class="${css}">${icon("write",16)}写评论</a>`;
   const action = (key, text, css = "", attrs = "") =>
@@ -680,6 +674,6 @@ window.NRViews = (() => {
     </div>`;
   }
 
-  return { siteName, labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame, composeUrl,
+  return { siteName, labels, header, dock, page, results, panel, pcPanel, codeBlock, topicBody, picture, getGame,
     discussions, forumTagFilter };
 })();

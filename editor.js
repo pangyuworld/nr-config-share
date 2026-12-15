@@ -133,8 +133,9 @@ window.NREditor = (() => {
   function mount(host, options) {
     const { mode, initial = {}, editing, replyTo, isLoggedIn, onCancel, onSubmit } = options;
     const post = mode === "post";
+    const publication = options.publication === true;
     const key = "nr:editor:v1:" + mode + ":" + options.draftKey;
-    const draft = loadDraft(key);
+    const draft = options.restoredDraft ?? loadDraft(key);
     const form = document.createElement("form");
     const intent = editing ? "保存修改" : post ? "发布帖子" : replyTo ? "发布回复" : "发布评论";
     form.className = post ? "ed-form ed-post" : "ed-form ed-comment";
@@ -170,11 +171,18 @@ window.NREditor = (() => {
     const submit = get(".ed-submit");
     const body = controls.namedItem("body");
     const code = controls.namedItem("code");
+    const game = controls.namedItem("game");
     const setup = get(".ed-setup");
     const omitSetup = controls.namedItem("omitSetup");
     const controller = new AbortController();
     const listen = { signal: controller.signal };
     let autoFilled = !draft && !editing;
+    let busy = false;
+    let leavingForLogin = false;
+    let confirmPublication = false;
+    const customGame = "__custom__";
+    let customGameInput;
+    const gameValue = () => game.value === customGame ? customGameInput.value.trim() : game.value;
     get(".ed-caption").textContent = post ? (editing ? "编辑帖子" : "发布帖子") : (replyTo ? "回复 " + replyTo : "写评论");
 
     function message(text, error = false) {
@@ -187,6 +195,7 @@ window.NREditor = (() => {
         body.placeholder = replyTo ? "写下你的回复" : "分享你的想法";
         return;
       }
+      if (customGameInput) customGameInput.parentElement.hidden = game.value !== customGame;
       const category = controls.namedItem("category").value;
       get(".ed-style-code summary small").textContent = code.value.trim() ? "已填写" : "选填";
       body.placeholder = {
@@ -207,10 +216,19 @@ window.NREditor = (() => {
     const content = post ? window.PostTags.splitStyleCode(draft ?? initial) : draft ?? initial;
     if (post) {
       const { categories, games } = window.NRData;
-      const game = controls.namedItem("game");
       const category = controls.namedItem("category");
       game.add(new Option("不指定游戏", ""));
       for (const g of games) game.add(new Option(g.name, g.id));
+      if (publication) {
+        game.add(new Option("其他游戏", customGame));
+        const field = document.createElement("label");
+        field.className = "ed-field";
+        field.textContent = "游戏名称";
+        customGameInput = Object.assign(document.createElement("input"), { name: "customGame", maxLength: 100 });
+        field.append(customGameInput);
+        get(".ed-meta").after(field);
+        get(".ed-image").outerHTML = '<small>可粘贴从 GitHub 复制的图片 Markdown。</small>';
+      }
       for (const label of categories) category.add(new Option(label, label));
       code.value = content.code;
       get(".ed-style-code").open = Boolean(code.value);
@@ -221,9 +239,14 @@ window.NREditor = (() => {
         if (input.tagName === "SELECT" && input.selectedIndex < 0) input.selectedIndex = 0;
         if (name === "tags" && Array.isArray(value)) input.value = value.join("、");
       }
+      const savedGame = draft?.game ?? initial.game;
+      if (customGameInput && savedGame) {
+        if (!game.value) game.value = customGame;
+        customGameInput.value = draft?.customGame ?? (game.value === customGame ? savedGame : "");
+      }
       // A draft (including intentional blanks) or an edit owns its entire snapshot.
       const versions = { ...options.defaults?.versions };
-      let currentGame = game.value;
+      let currentGame = gameValue();
       const source = draft ?? (editing ? initial.setup : {
         ...options.defaults?.common, gameVersion: versions[currentGame],
       });
@@ -234,14 +257,16 @@ window.NREditor = (() => {
       }
       omitSetup.checked = !editing && draft?.omitSetup === "on";
       const version = controls.namedItem("gameVersion");
-      game.addEventListener("input", () => {
+      function changeGame() {
         // Keep in-progress versions separate while switching games in one draft.
         // If the player typed a version before picking a game, keep it for that first choice.
         const justTyped = !currentGame && version.value && version.value !== versions[currentGame];
         if (!justTyped) versions[currentGame] = version.value;
-        currentGame = game.value;
+        currentGame = gameValue();
         if (!justTyped) version.value = versions[currentGame] ?? "";
-      }, listen);
+      }
+      game.addEventListener("input", changeGame, listen);
+      customGameInput?.addEventListener("change", changeGame, listen);
       setup.querySelector(".ed-meta").addEventListener("input", () => { autoFilled = false; }, listen);
     }
     body.value = content.body ?? "";
@@ -255,19 +280,45 @@ window.NREditor = (() => {
 
     function data() {
       const values = snapshot();
-      const { title = "", game = "", category = "", tags = "", body } = values;
+      const { title = "", category = "", tags = "", body } = values;
       const selected = post && !values.omitSetup ? setupFields.filter(({ key }) => values[key].trim()) : [];
       return {
-        title: title.trim(), game, category, tags: parseTags(tags),
+        title: title.trim(), game: post ? gameValue() : "", category, tags: parseTags(tags),
         omitSetup: Boolean(values.omitSetup),
         setup: selected.length ? Object.fromEntries(selected.map(({key}) => [key, values[key].trim()])) : undefined,
         body,
       };
     }
 
-    const prompt = () => isLoggedIn() ? intent : "模拟登录后" + intent;
+    const prompt = () => isLoggedIn() ? (confirmPublication ? "确认" + intent : intent)
+      : (publication ? "GitHub 登录后" : "模拟登录后") + intent;
     submit.textContent = prompt();
-    message(draft ? "已恢复草稿" : "仅在本机保存");
+    message(draft ? "已恢复草稿" : publication ? "发布后会公开显示。" : "仅在本机保存");
+
+    function setBusy(value) {
+      busy = value;
+      submit.disabled = value;
+      if (publication) get(".ed-fields").inert = value;
+    }
+
+    if (publication) window.addEventListener("pageshow", event => {
+      if (!event.persisted || !leavingForLogin) return;
+      leavingForLogin = false;
+      setBusy(false);
+      message("可以重新发起 GitHub 登录，草稿已保留。");
+    }, listen);
+
+    if (options.authorization) {
+      setBusy(true);
+      message("正在完成 GitHub 登录…");
+      options.authorization.then(error => {
+        if (controller.signal.aborted) return;
+        setBusy(false);
+        confirmPublication = !error;
+        submit.textContent = prompt();
+        message(error?.message ?? "已登录 GitHub，请确认内容后发布。", Boolean(error));
+      });
+    }
 
     function changed() {
       configure();
@@ -303,31 +354,53 @@ window.NREditor = (() => {
       message(hint, true);
     }
 
-    function publish(event) {
+    async function publish(event) {
       event.preventDefault();
+      if (busy) return;
       const entry = data();
       if (post && !entry.title) return invalid("title", "请填写帖子标题");
       if (entry.tags.length > 12 || entry.tags.some(t => Array.from(t).length > 50)) {
         return invalid("tags", "最多添加 12 个标签，每个标签不超过 50 个字");
       }
-      if (!body.value.trim()) return invalid("body", post ? "请填写正文" : "请填写评论内容");
+      if (customGameInput && game.value === customGame && !entry.game) return invalid("customGame", "请填写游戏名称");
+      if (!publication && !body.value.trim()) return invalid("body", post ? "请填写正文" : "请填写评论内容");
       if (!isLoggedIn()) {
-        storeDraft(key, snapshot());
+        const saved = snapshot();
+        storeDraft(key, saved);
+        if (publication) {
+          setBusy(true);
+          leavingForLogin = true;
+          message("正在打开 GitHub 登录…");
+          try {
+            await options.login(saved);
+          } catch (error) {
+            leavingForLogin = false;
+            message(error.message, true);
+            setBusy(false);
+          }
+          return;
+        }
         if (!options.login()) return message("模拟登录失败，草稿已保留", true);
         submit.textContent = "确认" + intent;
         message("已模拟登录，请确认内容后再次提交。");
         return;
       }
-      submit.disabled = true;
+      setBusy(true);
+      if (publication) message("正在发布…");
       try {
-        if (onSubmit(entry) === false) {
+        const result = await onSubmit(entry);
+        if (result === false) {
           message("未能保存，请保留草稿并重试。", true);
           return;
         }
         storeDraft(key, null);
         form.reset();
+        options.onPublished?.(result);
+      } catch (error) {
+        message(error.message, true);
       } finally {
-        submit.disabled = false;
+        setBusy(false);
+        if (publication) submit.textContent = prompt();
       }
     }
 

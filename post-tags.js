@@ -332,6 +332,15 @@ window.PostTags = (() => {
     return fence + "optiscalernr\n" + code + "\n" + fence + "\n\n" + body;
   }
 
+  function formatDiscussionBody(markdown, selectedTags, customTags, game, setup, code) {
+    const formatted = formatIssueBody(markdown, selectedTags, customTags, game, setup);
+    if (!code?.trim()) return formatted;
+    const { body } = parseFrontMatter(formatted);
+    const header = formatted.slice(0, formatted.length - body.length);
+    const separator = header && !header.endsWith("\n") ? "\n\n" : "";
+    return header + separator + formatStyleCode(body, code);
+  }
+
   function splitStyleCode({ body = "", code = "" }) {
     // Earlier local posts and drafts have a separate code field.
     if (code || !renderer || !/optiscalernr/i.test(body)) return { body, code };
@@ -353,5 +362,5 @@ window.PostTags = (() => {
   }
 
   return Object.freeze({ PRESETS, tagKey, uniqueTags, parseFrontMatter, formatIssueBody,
-    isFeedback, stripFeedbackMarker, formatFeedbackBody, formatStyleCode, splitStyleCode, renderMarkdown });
+    isFeedback, stripFeedbackMarker, formatFeedbackBody, formatStyleCode, formatDiscussionBody, splitStyleCode, renderMarkdown });
 })();

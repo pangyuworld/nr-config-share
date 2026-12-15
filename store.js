@@ -183,7 +183,7 @@ window.NRStore = (() => {
   }
 
   return {
-    viewer, topics, thread, find, saveTopic, comment, loadIssues, loadTopic,
+    viewer, topics, thread, find, gameId, saveTopic, comment, loadIssues, loadTopic,
     get issueStatus() { return issueStatus; },
     get durable() { return durable; },
     get logged() { return preview && local.logged; },

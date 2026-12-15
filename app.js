@@ -8,6 +8,7 @@ const elements = Object.fromEntries([
   "setup-field", "setup-status", "setup-inputs", "omit-setup",
   "compose", "compose-shortcut", "auth-test", "auth-test-region", "auth-test-status",
   "site-nav", "community-heading", "issues-heading", "compose-heading", "public-feedback",
+  "board-auth-feedback", "board-content",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -45,6 +46,7 @@ const authTestRegions = {
 const authStoragePrefix = `issue-auth:${target?.slug}`;
 const authTestRegion = resolveAuthTestRegion();
 const authStorage = authTestRegion ? `${authStoragePrefix}:${authTestRegion}` : authStoragePrefix;
+const { parseBase: parseAuthBase, message: authMessage } = window.NRGitHubAuth;
 const productionAuthBase = parseAuthBase(window.ISSUES_CONFIG?.authApi);
 const authTestService = authTestRegions[authTestRegion];
 const authBase = authTestService ? parseAuthBase(window.ISSUES_CONFIG?.[authTestService.configKey])
@@ -87,18 +89,6 @@ function makeRepository(owner, repo) {
   }
   const slug = `${owner}/${repo}`;
   return { slug, web: `https://github.com/${slug}`, issues: `/repos/${slug}/issues` };
-}
-
-function parseAuthBase(base) {
-  if (!base) return "";
-  try {
-    const url = new URL(base);
-    if (url.protocol === "https:" && !url.username && !url.password
-        && !url.search && !url.hash) return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-  } catch {
-    // The GitHub App can be enabled after deploying the authorization service.
-  }
-  return "";
 }
 
 function resolveAuthTestRegion() {
@@ -713,9 +703,7 @@ function clearAuthStorage(key) {
 }
 
 function activeSession(entry) {
-  return entry?.base === authBase && typeof entry.session === "string" && entry.session.length > 0
-    && typeof entry.login === "string" && entry.login.length > 0
-    && Number.isFinite(entry.expires_at) && entry.expires_at * 1000 > Date.now();
+  return window.NRGitHubAuth.activeSession(entry, authBase);
 }
 
 function updateAuthControls() {
@@ -745,10 +733,6 @@ function clearGitHubSession() {
   clearAuthStorage("session");
   updateAuthControls();
   window.PostLikes.sessionChanged();
-}
-
-function base64Url(bytes) {
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function readSetup() {
@@ -865,22 +849,7 @@ async function startGitHubLogin(commentNumber, composing = false, like) {
   updateAuthControls();
 
   try {
-    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    const data = await requestAuth("/auth/start", { challenge: base64Url(new Uint8Array(digest)) });
-    let authorizeUrl;
-    try {
-      authorizeUrl = new URL(data?.authorize_url);
-    } catch {
-      throw new Error(authMessage("oauth_start_response"));
-    }
-    const state = data?.state;
-    const urlStates = authorizeUrl.searchParams.getAll("state");
-    if (authorizeUrl.origin !== "https://github.com" || authorizeUrl.pathname !== "/login/oauth/authorize"
-        || authorizeUrl.username || authorizeUrl.password || authorizeUrl.hash
-        || typeof state !== "string" || !state.trim() || urlStates.length !== 1 || urlStates[0] !== state) {
-      throw new Error(authMessage("oauth_start_response"));
-    }
+    const { state, verifier, url } = await window.NRGitHubAuth.begin(authBase);
     const draft = authTestRegion ? undefined : captureDraft();
     const comment = commentNumber ? { number: commentNumber, body: commentDrafts.get(commentNumber) ?? "" } : undefined;
     const board = feedbackBoard ? "feedback" : undefined;
@@ -890,7 +859,7 @@ async function startGitHubLogin(commentNumber, composing = false, like) {
     } catch {
       throw new Error("无法保存登录状态。请允许此站点使用会话存储后重试。");
     }
-    location.assign(authorizeUrl.href);
+    location.assign(url);
   } catch (error) {
     clearAuthStorage("pending");
     authBusy = false;
@@ -902,77 +871,11 @@ async function startGitHubLogin(commentNumber, composing = false, like) {
   }
 }
 
-async function requestAuth(path, body, session) {
-  const headers = { "Content-Type": "application/json" };
-  if (session) headers.Authorization = `Bearer ${session}`;
-  const comment = path.startsWith("/issues/");
-  const login = path.startsWith("/auth/");
-
-  let response;
-  try {
-    response = await fetch(`${authBase}${path}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      credentials: "omit",
-      redirect: "error",
-      cache: "no-store",
-    });
-  } catch {
-    if (comment) throw new Error("暂时无法确认追评是否发布。请先查看原帖的讨论串，再重试。");
-    throw new Error(path === "/issues" ? "暂时无法确认提交结果。请先到 GitHub 查看是否已创建，再重试。" : "无法连接 GitHub 登录服务。请稍后重试。");
-  }
-
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const expiredSession = response.status === 401 && session;
-    if (expiredSession) clearGitHubSession();
-    const error = expiredSession ? "auth_required" : data?.error;
-    const reference = data?.reference;
-    const detail = typeof reference === "string" && /^[A-Za-z0-9-]{8,36}$/.test(reference) ? `（故障编号 ${reference}）` : "";
-    if (login && (!error || error === "not_found" || error === "login_failed" || error === "upstream_error")) {
-      throw new Error(`GitHub ${path === "/auth/start" ? "登录启动" : "授权回调"}失败（HTTP ${response.status}）。请重新发起登录。${detail}`);
-    }
-    throw new Error(authMessage(error, comment) + detail);
-  }
-  return data;
-}
-
-function authMessage(code, comment = false) {
-  switch (code) {
-    case "not_configured": return "站内提交暂不可用，GitHub 登录服务尚未配置。";
-    case "auth_required": return "GitHub 登录已过期。请重新登录后提交。";
-    case "access_denied": return "GitHub 授权未完成。请重新登录后提交。";
-    case "oauth_request_invalid": return "GitHub 登录请求无效。请刷新页面后重新登录。";
-    case "oauth_state_invalid": return "GitHub 登录请求已失效。请在同一个标签页重新发起登录。";
-    case "oauth_code_invalid": return "GitHub 授权码已失效。请重新发起登录获取新的授权码。";
-    case "oauth_configuration": return "GitHub 拒绝了网站的授权配置。请把故障编号发给管理员。";
-    case "oauth_email_unverified": return "请先在 GitHub 验证主邮箱，然后重新登录。";
-    case "oauth_exchange_timeout": return "登录服务等待 GitHub 换取登录令牌超时。请重新发起登录。";
-    case "oauth_exchange_unavailable": return "登录服务未能从 GitHub 换取登录令牌。请稍后重新登录。";
-    case "oauth_profile_timeout": return "读取 GitHub 账号资料超时。请重新发起登录。";
-    case "oauth_profile_unavailable": return "登录服务暂时无法读取 GitHub 账号资料。请稍后重新登录。";
-    case "oauth_start_response": return "登录服务返回了无效的 GitHub 授权地址。请重新发起登录。";
-    case "oauth_session_invalid": return "授权返回后，本站未能建立登录会话。请重新发起登录。";
-    case "invalid_issue": return "GitHub 未接受这条 Issue。请检查标题和正文。";
-    case "invalid_comment": return "GitHub 未接受这条追评。请检查内容后重试。";
-    case "issue_unavailable": return "原帖已关闭或暂不可访问。";
-    case "repository_unavailable": return comment ? "GitHub 拒绝了这条追评。请查看原帖是否允许回复。" : "当前仓库无法通过此站点提交 Issue。";
-    case "rate_limited": return "GitHub 请求过于频繁。请稍后再试。";
-    case "upstream_error": return comment ? "GitHub 暂时无法处理追评。请先检查是否已发布，再重试。" : "GitHub 暂时无法处理请求。请检查是否已创建，再重试。";
-    default: return comment ? "追评提交失败。请稍后重试。" : "Issue 提交失败。请稍后重试。";
-  }
+function requestAuth(path, body, session) {
+  return window.NRGitHubAuth.request(authBase, path, body, session, clearGitHubSession);
 }
 
 function openPortalTarget(url) {
-  if (url.hash === "#compose" && !feedbackBoard) {
-    const input = elements["related-game"];
-    const game = url.searchParams.get("game") ?? "";
-    if (!input.value && game.length <= input.maxLength && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(game)) {
-      input.value = game.trim();
-    }
-    return;
-  }
   const reply = /^#reply-([1-9]\d*)$/.exec(url.hash);
   if (reply && Number.isSafeInteger(Number(reply[1]))) returningComment = { number: Number(reply[1]) };
   const like = url.searchParams.get("like");
@@ -988,7 +891,8 @@ function setLoginFeedback(message, isError = false) {
   } else if (returningLike) {
     if (isError) returningLike.message = message;
   } else {
-    setStatus(authTestRegion ? "auth-test-status" : "submit-status", message, isError);
+    const id = authTestRegion ? "auth-test-status" : elements.compose.hidden ? "board-auth-feedback" : "submit-status";
+    setStatus(id, message, isError).hidden = !message;
   }
 }
 
@@ -1184,14 +1088,8 @@ function readDraft() {
   const draft = captureDraft();
   let body;
   try {
-    body = postTags.formatIssueBody(draft.body, draft.selectedTags, draft.customTags, draft.game, draft.omitSetup ? null : draft.setup);
-    if (draft.styleCode.trim()) {
-      // Keep the Markdown metadata at the very start, even for a post with no description.
-      const { body: content } = postTags.parseFrontMatter(body);
-      const header = body.slice(0, body.length - content.length);
-      const separator = header && !header.endsWith("\n") ? "\n\n" : "";
-      body = header + separator + postTags.formatStyleCode(content, draft.styleCode);
-    }
+    body = postTags.formatDiscussionBody(draft.body, draft.selectedTags, draft.customTags, draft.game,
+      draft.omitSetup ? null : draft.setup, draft.styleCode);
   } catch (error) {
     setStatus("tag-error", error.message, true);
     return null;
@@ -1258,6 +1156,8 @@ function initializeFeedbackBoard() {
   elements["issues-heading"].textContent = "用户留言";
   elements["compose-heading"].textContent = "提交留言";
   elements["compose-shortcut"].firstChild.textContent = "写留言";
+  elements["compose-shortcut"].href = "#compose";
+  elements["compose-shortcut"].lastChild.textContent = "↓";
   elements["issue-title"].maxLength = 256 - feedbackTitlePrefix.length;
   elements["issue-title"].placeholder = "用一句话概括建议或问题";
   elements["issue-body"].required = true;
@@ -1274,7 +1174,7 @@ elements["github-login"].addEventListener("click", () => startGitHubLogin());
 elements["github-logout"].addEventListener("click", () => {
   clearGitHubSession();
   if (authTestRegion) setLoginFeedback("已退出本次 GitHub 登录测试。");
-  else setStatus("submit-status", "已退出本站的 GitHub 登录。");
+  else setLoginFeedback("已退出本站的 GitHub 登录。");
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted && authBusy && !posting) {
@@ -1300,8 +1200,14 @@ for (const { key, href, label, shortLabel } of window.NRNavigation.sections) {
   elements["site-nav"].append(link);
 }
 
+const openingUrl = new URL(location.href);
+const callbackPending = openingUrl.searchParams.has("state") &&
+  (openingUrl.searchParams.has("code") || openingUrl.searchParams.has("error")) && readAuthStorage("pending");
+const restoreLegacyDraft = callbackPending && callbackPending.state === openingUrl.searchParams.get("state") &&
+  (callbackPending.compose || callbackPending.draft?.title?.trim() || callbackPending.draft?.body?.trim());
+elements.compose.hidden = Boolean(authTestRegion || (!feedbackBoard && !restoreLegacyDraft));
+elements["board-content"].classList.toggle("list-only", elements.compose.hidden && !authTestRegion);
 if (authTestRegion) {
-  elements.compose.hidden = true;
   elements["compose-shortcut"].hidden = true;
   elements["auth-test"].hidden = false;
   elements["auth-test-region"].textContent = authBase
@@ -1325,11 +1231,16 @@ if (target) {
   setStatus("list-status", "请在 config.js 中填写 owner 和 repo 后重新加载页面。", true);
 }
 
-Promise.all([initializeAuth(), target ? loadIssues() : undefined]).then(() => {
+if (!feedbackBoard && !authTestRegion && !callbackPending && openingUrl.hash === "#compose" &&
+    !openingUrl.searchParams.has("code") && !openingUrl.searchParams.has("error")) {
+  const sourceGame = openingUrl.searchParams.get("game");
+  const gameQuery = sourceGame ? "?" + new URLSearchParams({ game: sourceGame }) : "";
+  location.replace("./#/write" + gameQuery);
+} else Promise.all([initializeAuth(), target ? loadIssues() : undefined]).then(() => {
   if (returningComment) return restoreCommentPost();
   if (returningLike) return restoreLikePost();
   // On mobile, loading the list moves the form below the initial anchor position.
-  if (canPost && location.hash === "#compose" && document.activeElement === document.body) {
+  if (canPost && !elements.compose.hidden && location.hash === "#compose" && document.activeElement === document.body) {
     elements.compose.scrollIntoView();
   }
 });

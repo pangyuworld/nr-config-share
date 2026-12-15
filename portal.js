@@ -2,15 +2,24 @@
 
 (() => {
   const localPreview = window.NRData.preview === true;
-  // GitHub returns to the site root before the discussion page finishes login.
+  // The site root is the registered callback for both the editor and the boards.
   const query = new URLSearchParams(location.search);
   const returning = query.has("state") && (query.has("code") || query.has("error"));
   const pagesHost = location.hostname === "nr.config.klang.top" || location.hostname.endsWith(".github.io");
-  if (pagesHost &&
-      (returning || query.has("auth-region") || location.hash === "#compose")) {
+  const publication = !localPreview && window.NRPublicPost;
+  const writeReturn = returning && pagesHost && publication ? publication.claimReturn(new URL(location.href)) : null;
+  if (writeReturn) {
+    history.replaceState(null, "", location.pathname + writeReturn.pending.hash);
+  } else if (pagesHost && (returning || query.has("auth-region"))) {
     location.replace("./issues.html"+location.search+location.hash);
     return;
+  } else if (pagesHost && location.hash === "#compose") {
+    const game = query.get("game");
+    history.replaceState(null, "", location.pathname + "#/write" + (game ? "?" + new URLSearchParams({ game }) : ""));
   }
+  let writeAuthorization = writeReturn ? publication.finish(writeReturn).then(() => null, error => error) : null;
+  writeAuthorization?.then(() => { writeAuthorization = null; });
+  let restoredWriteDraft = writeReturn?.pending.draft;
   const store = window.NRStore;
   const view = window.NRViews;
   const homeTitle = document.title;
@@ -40,7 +49,7 @@
     const [type, id, rest] = path.split("/");
     const params = new URLSearchParams(query);
     const entry = store.find(type === "edit" ? "topic/"+id : path);
-    const valid = (localPreview || !["edit","me","write"].includes(type)) &&
+    const valid = (localPreview || !["edit","me"].includes(type)) &&
       rest === undefined && id !== "" && (type === "edit" ? entry?.mine && store.logged :
       (id ? Boolean(entry) : Object.hasOwn(view.labels,type)));
     return { type, id, path, params, entry, valid };
@@ -105,10 +114,6 @@
     unmount?.();
     unmount = null;
     route = parseLocation();
-    if (!localPreview && route.type === "write") {
-      location.replace(view.composeUrl(route.params));
-      return;
-    }
     const editing = route.valid && ["edit","write"].includes(route.type);
     document.body.dataset.page = route.valid ? route.type : "not-found";
     const pendingTopic = route.type === "topic" && store.issueStatus !== "ready";
@@ -160,8 +165,37 @@
 
   function mountPost() {
     const editing = route.type === "edit";
-    const game = view.getGame(route.params.get("game"))?.id || "";
+    const suppliedGame = route.params.get("game")?.trim() ?? "";
+    const knownGame = store.gameId(suppliedGame);
+    const game = knownGame || (!localPreview && suppliedGame.length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(suppliedGame) ? suppliedGame : "");
     const category = window.NRData.categories.find(value => value === route.params.get("category"));
+    if (publication) {
+      if (knownGame && knownGame !== suppliedGame) {
+        route.params.set("game", knownGame);
+        history.replaceState(history.state, "", "#/write?" + route.params);
+      }
+      const editorRoute = route;
+      unmount = window.NREditor.mount(main, {
+        mode: "post", publication: true, initial: { game, category },
+        draftKey: "public:new:" + game, defaults: publication.defaults(),
+        restoredDraft: restoredWriteDraft, authorization: writeAuthorization,
+        isLoggedIn: () => Boolean(publication.session()),
+        login: draft => publication.start(location.hash, draft),
+        onCancel: () => history.state?.depth ? back() : navigate("forum", true),
+        onSubmit: publication.publish,
+        onPublished(issue) {
+          if (route !== editorRoute) return;
+          main.innerHTML = '<section class="box reading publish-result"><h1>帖子已发布</h1><p>社区列表将在同步后显示这篇帖子。</p><p class="flow"><a class="btn primary">查看帖子</a><a class="btn soft" href="#/forum">返回讨论</a></p></section>';
+          const link = main.querySelector(".publish-result a");
+          link.href = issue.url;
+          link.textContent = `查看 Issue #${issue.number}`;
+          main.querySelector("h1").tabIndex = -1;
+          main.querySelector("h1").focus();
+        },
+      });
+      restoredWriteDraft = undefined;
+      return;
+    }
     unmount = window.NREditor.mount(main, {
       mode: "post", editing, login, isLoggedIn: () => store.logged,
       draftKey: editing ? "edit:"+route.id : "new:"+game,
@@ -348,7 +382,7 @@
   history.scrollRestoration = "manual";
   window.addEventListener("popstate", () => render(history.state?.y || 0));
   render(history.state?.y || 0);
-  if (!localPreview && route.type !== "write") store.loadIssues().then(() => {
+  if (!localPreview) store.loadIssues().then(() => {
     // Only update the parts that depend on the snapshot, preserving focus and scroll position.
     if (route.type === "topic") return render(history.state?.y || 0);
     if (!route.valid) return;
