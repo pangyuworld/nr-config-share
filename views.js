@@ -8,15 +8,15 @@ window.NRViews = (() => {
   const siteName = document.querySelector('meta[name="application-name"]').content;
   const wordmark = `<img src="./logo.svg?v=20261215-3" width="41" height="41" alt="">
     <span><strong>${siteName}</strong><small lang="en">Radeon &amp; OptiScaler Community</small></span>`;
+  const { sections } = window.NRNavigation;
+  const tabs = sections.filter(({ key }) => key !== "feedback");
+  const feedback = sections.find(({ key }) => key === "feedback");
   const labels = {
-    home: "首页", guides: "软件教程", configs: "大神特调", forum: "社区讨论",
-    games: "游戏库", links: "友情链接", more: "更多", search: "搜索",
+    ...Object.fromEntries(tabs.map(({ key, label }) => [key, label])),
+    more: "更多", search: "搜索",
     write: "发布帖子", edit: "编辑帖子", me: "个人中心",
   };
-  const tabs = ["home", "guides", "configs", "forum", "games", "links"];
-  const shortLabels = ["首页", "教程", labels.configs, "讨论", "游戏", "友链"];
-  const feedbackName = "留言板";
-  const feedbackLink = (text, css = "") => `<a href="./issues.html?board=feedback" class="${css}">${text}</a>`;
+  const feedbackLink = (text, css = "") => `<a href="${feedback.href}" class="${css}">${text}</a>`;
   const parentSection = { topic: "forum", config: "configs", game: "games", guide: "guides", edit: "forum", write: "forum" };
   const paths={
    copy:'M8 8h13v13H8zM15 5V3H3v12h2',
@@ -138,9 +138,9 @@ window.NRViews = (() => {
     const user = store.logged ? face(store.viewer) : icon("user",18) + '<span class="login-text">登录</span>';
     return `<div class="shell top ${detail ? 'secondary' : ''}">
       ${go("home", wordmark, "site-brand", `aria-label="${siteName} 首页"`)}
-      <nav class="tabs" aria-label="主导航">${tabs.map((key, i) => go(key,
-        `<span class="desktop">${labels[key]}</span><span class="mobile">${shortLabels[i]}</span>`, "", current(section === key))).join("")}
-        ${localPreview ? "" : feedbackLink(feedbackName,"desktop")}</nav>
+      <nav class="tabs" aria-label="主导航">${tabs.map(({key,label,shortLabel}) => go(key,
+        `<span class="desktop">${label}</span><span class="mobile">${key === "configs" ? label : shortLabel}</span>`, "", current(section === key))).join("")}
+        ${localPreview ? "" : feedbackLink(feedback.label,"desktop")}</nav>
       <div class="top-actions">
         ${go("search",icon("find",20),type === "home" ? "desktop" : "",'aria-label="搜索"')}
         ${!localPreview ? (store.compact ? go("more",icon("more"),"mobile",'aria-label="更多与手机布局"') : "") :
@@ -153,24 +153,31 @@ window.NRViews = (() => {
         <strong>${esc(title)}</strong>${go("home",icon("home"),"",'aria-label="返回首页"')}</div>` : ""}`;
   }
 
-  function dock({type,entry}) {
-    if (["edit","write","search","me"].includes(type)) return "";
-    if (entry && type === "game") return `<div class="actions">${go("write?game="+entry.id, icon("write",17)+"在本游戏发帖","btn primary")}</div>`;
-    if (type === "topic" && entry?.summary) return "";
-    if (!localPreview && entry && type === "topic") return `<div class="actions">${replyLink(entry.id,"btn primary")}</div>`;
-    if (entry && type === "config") return `<div class="actions">
+  function detailActions({type,entry}) {
+    if (!entry) return "";
+    if (type === "game") return `<div class="actions">${go("write?game="+entry.id, icon("write",17)+"在本游戏发帖","btn primary")}</div>`;
+    if (type === "topic" && entry.summary) return "";
+    if (!localPreview && type === "topic") return `<div class="actions">${replyLink(entry.id,"btn primary")}</div>`;
+    if (type === "config") return `<div class="actions">
       ${action("comment",icon("reply"),"mini",'aria-label="写评论"')}
       ${action("pc",icon("pc",17)+"电脑上用","btn soft")}
       ${action("code",icon("code",18)+"查看风格码","btn primary")}</div>`;
-    if (entry && ["topic","guide"].includes(type)) return `<div class="actions">
+    if (["topic","guide"].includes(type)) return `<div class="actions">
       ${action("comment",icon("write",17)+"写评论…","reply-field")}
       ${action("comment","回复","mini text-btn")}</div>`;
-    const active = ["guides","configs","links"].includes(type) ? "more" : type;
-    return `<nav class="mobile-nav" aria-label="底部导航">
+    return "";
+  }
+
+  function dock(route) {
+    const { type } = route;
+    if (["edit","write"].includes(type)) return "";
+    const section = parentSection[type] || type;
+    const active = ["guides","configs","links","me"].includes(section) ? "more" : section;
+    return `${detailActions(route)}<nav class="mobile-nav" aria-label="底部导航">
       ${["home","games","write","forum"].map(k => k === "write"
         ? go(k,`<span class="plus">${icon("add",26)}</span>`,"",'aria-label="发帖"')
         : go(k,icon(k,22) + (k === "forum" ? "讨论" : labels[k]),"",current(active === k))).join("")}
-      ${localPreview ? "" : feedbackLink(icon("reply",22)+feedbackName)}
+      ${localPreview ? "" : feedbackLink(icon("reply",22)+feedback.label)}
       ${go("more",icon("more",22)+labels.more,"",current(active === "more"))}
     </nav>`;
   }
@@ -613,8 +620,8 @@ window.NRViews = (() => {
 
   function more() {
     return `<div class="stack reading">${heading("全部栏目")}<div class="box">
-      ${localPreview ? "" : feedbackLink(square("reply",1)+feedbackName+icon("right",18),"row")}
-      ${tabs.slice(1).map((k,i)=>go(k,square(k,i)+labels[k]+icon("right",18),"row")).join("")}
+      ${localPreview ? "" : feedbackLink(square("reply",1)+feedback.label+icon("right",18),"row")}
+      ${tabs.slice(1).map(({key,label},i)=>go(key,square(key,i)+label+icon("right",18),"row")).join("")}
       ${localPreview ? go("me",square("user",0)+"个人中心"+icon("right",18),"row") : ""}</div>${settings()}</div>`;
   }
 

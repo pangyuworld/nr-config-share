@@ -7,7 +7,7 @@ const elements = Object.fromEntries([
   "tag-filters", "preset-tags", "related-game", "custom-tags", "tag-error", "style-code-field", "style-code",
   "setup-field", "setup-status", "setup-inputs", "omit-setup",
   "compose", "compose-shortcut", "auth-test", "auth-test-region", "auth-test-status",
-  "board-link", "community-heading", "issues-heading", "compose-heading", "public-feedback",
+  "site-nav", "community-heading", "issues-heading", "compose-heading", "public-feedback",
 ].map((id) => [id, document.getElementById(id)]));
 
 const apiOrigin = "https://api.github.com";
@@ -1258,8 +1258,6 @@ function initializeFeedbackBoard() {
   elements["issues-heading"].textContent = "用户留言";
   elements["compose-heading"].textContent = "提交留言";
   elements["compose-shortcut"].firstChild.textContent = "写留言";
-  elements["board-link"].href = "./issues.html";
-  elements["board-link"].textContent = "社区讨论";
   elements["issue-title"].maxLength = 256 - feedbackTitlePrefix.length;
   elements["issue-title"].placeholder = "用一句话概括建议或问题";
   elements["issue-body"].required = true;
@@ -1292,6 +1290,15 @@ for (const id of ["preset-tags", "related-game", "custom-tags", "issue-body", "s
   elements[id].addEventListener("input", () => setStatus("tag-error", ""));
 }
 elements["compose-form"].addEventListener("submit", submitIssue);
+
+const activeSection = feedbackBoard ? "feedback" : "forum";
+for (const { key, href, label, shortLabel } of window.NRNavigation.sections) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.append(makeText("span", "site-nav-label", label), makeText("span", "site-nav-short", shortLabel));
+  if (key === activeSection) link.setAttribute("aria-current", "page");
+  elements["site-nav"].append(link);
+}
 
 if (authTestRegion) {
   elements.compose.hidden = true;

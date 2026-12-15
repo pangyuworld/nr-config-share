@@ -382,18 +382,19 @@ body:has(#panel[open]) { overflow: hidden; }
 /* The phone portal uses its own navigation. The compact layout keeps six tabs. */
 @media (max-width: 767px) {
   :root {
-    --pad: clamp(12px,4.1vw,20px); --top: 56px; --space: 12px;
-    background: var(--paper); font-size: 14px; scroll-padding-bottom: calc(84px + var(--safe));
+    --pad: clamp(12px,4.1vw,20px); --top: 56px; --space: 12px; --dock-space: 84px;
+    background: var(--paper); font-size: 14px; scroll-padding-bottom: calc(var(--dock-space) + var(--safe));
   }
+  :root:has(body:not(.compact) #dock .actions) { --dock-space: 146px; }
   #header { border-bottom: none; }
   .shell { width: auto; margin-inline: max(var(--pad),env(safe-area-inset-left)) max(var(--pad),env(safe-area-inset-right)); }
   #content { padding-top: 0; min-height: 60vh; }
-  #foot { padding: 16px 0 calc(92px + var(--safe)); font-size: 11px; }
+  #foot { padding: 16px 0 calc(var(--dock-space) + 8px + var(--safe)); font-size: 11px; }
   #foot span { display: block; }
   #foot span::before { content: ""; }
-  #toast { bottom: calc(88px + var(--safe)); white-space: nowrap; }
+  #toast { bottom: calc(var(--dock-space) + 4px + var(--safe)); white-space: nowrap; }
   .mobile { display: flex !important; }
-  .desktop, .top.secondary, .top .quick-post, .tabs,
+  .desktop, body:not(.compact) .top.secondary, .top .quick-post, .tabs,
   [data-page=write] #header, [data-page=edit] #header, [data-page=write] #foot, [data-page=edit] #foot { display: none !important; }
   [data-page=write] #content, [data-page=edit] #content { margin: 0; }
   #content .ed-post { border: none; }
@@ -464,7 +465,7 @@ body:has(#panel[open]) { overflow: hidden; }
   .game-card strong { font-size: 15px; }
   .game-focus { font-size: 13px; }
   /* The mobile header already displays the name. Keep the main heading accessible. */
-  .game-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  body:not(.compact) .game-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   .game-discussions .empty { padding: 12px 0 24px; text-align: left; }
   .profile { flex-wrap: wrap; }
   .profile .btn { width: 100%; }
@@ -499,11 +500,14 @@ body:has(#panel[open]) { overflow: hidden; }
   .mobile-nav a[aria-current=page] svg { stroke-width: 2.4; }
   .plus { width: 46px; height: 44px; display: grid; place-items: center; border-radius: 16px; color: white; background: linear-gradient(145deg,#9271fa,#653bd4); box-shadow: 0 5px 11px #6847c130; }
   .actions { display: flex; gap: 8px; align-items: center; padding: 10px var(--pad) calc(12px + var(--safe)); }
+  body:not(.compact) #dock .actions { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   .actions .btn, .reply-field { flex: 1; padding: 10px 6px; min-height: 46px; font-size: 14px; }
   .actions .reply-field { display: flex; align-items: center; gap: 6px; background: var(--wash); color: var(--sub); padding-left: 16px; border-radius: 24px; }
 
   /* Optional compact phone layout, available in More and the local profile. */
-  .compact { --top: 100px; }
+  :root:has(body.compact) { --top: 100px; }
+  .compact .sub-header, .compact #dock:not(:has(.actions)) { display: none !important; }
+  .compact .back { display: inline-flex !important; }
   .compact .top { flex-wrap: wrap; padding-top: 5px; }
   .compact .tabs { display: flex !important; gap: 2px; border-bottom: 1px solid var(--line); }
   .compact .tabs a { justify-content: center; min-height: 44px; height: 44px; min-width: 44px; flex: 1 0 auto; font-size: 14px; }

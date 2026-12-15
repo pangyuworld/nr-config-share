@@ -320,6 +320,10 @@ def check_public(browser, width, mode):
             page.get_by_role("link", name="发帖", exact=True).click()
             expect(page).to_have_title("GitHub 公开讨论 · 画质折腾局")
             expect(page.locator("#community-heading")).to_have_text("画质折腾局")
+            board_nav = page.get_by_role("navigation", name="主导航", exact=True)
+            expect(board_nav.get_by_role("link")).to_have_count(7)
+            expect(board_nav.locator('[aria-current="page"]')).to_have_attribute("href", "./#/forum")
+            expect(board_nav).to_be_in_viewport()
             expect(page.locator(".issue")).to_have_count(2)
             expect(page.locator(".issue-list")).not_to_contain_text("issue-43")
             card = page.locator(".issue").filter(has_text="issue-42")
@@ -357,6 +361,9 @@ def check_public(browser, width, mode):
             page.locator("#content").get_by_role("link", name="留言板", exact=True).click()
             expect(page).to_have_url(FEEDBACK_URL)
             expect(page.locator("#community-heading")).to_have_text("留言板")
+            expect(board_nav.get_by_role("link")).to_have_count(7)
+            expect(board_nav.locator('[aria-current="page"]')).to_have_attribute("href", "./issues.html?board=feedback")
+            expect(board_nav).to_be_in_viewport()
             expect(page.locator(".issue .issue-title")).to_have_text(["issue-43"])
             assert not detail_reads, detail_reads
             feedback = page.locator(".issue")
@@ -381,6 +388,9 @@ def check_public(browser, width, mode):
             expect(page.locator(".issue")).to_have_count(2)
             expect(page.locator("#submit-status")).not_to_be_empty()
             expect(page.locator(".issue[open]")).to_have_count(0)
+            board_nav.locator('a[href="./#/games"]').click()
+            expect(page).to_have_url(BASE + "#/games")
+            expect(page.locator(".game-card")).to_have_count(12)
             assert not detail_reads, detail_reads
     assert not failures, failures
 

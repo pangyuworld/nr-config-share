@@ -9,7 +9,7 @@
   <title>GitHub 公开讨论 · 画质折腾局</title>
   <meta name="description" content="在画质折腾局分享 OptiScaler 风格码，讨论 A 卡超分和游戏画质调校。">
   <link rel="icon" href="./logo.svg?v=20261215-3" type="image/svg+xml">
-  <link rel="stylesheet" href="./issues.css?v=20261215-8">
+  <link rel="stylesheet" href="./issues.css?v=20261215-9">
   <link rel="stylesheet" href="./brand.css?v=20261215-3">
   <script src="./config.js?v=7" defer></script>
   <script src="./markdown-it.min.js" defer></script>
@@ -17,7 +17,8 @@
   <script src="./post-tags.js?v=20261215-7" defer></script>
   <script src="./issue-files.js?v=20261215-8" defer></script>
   <script src="./post-likes.js?v=20261215-8" defer></script>
-  <script src="./app.js?v=20261215-8" defer></script>
+  <script src="./site-nav.js?v=20261215-9" defer></script>
+  <script src="./app.js?v=20261215-9" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -34,6 +35,7 @@
         <button id="github-logout" class="button button-account" type="button" hidden>退出站点登录</button>
       </div>
     </div>
+    <nav id="site-nav" class="shell site-nav" aria-label="主导航"></nav>
   </header>
 
   <main id="board" class="shell main">
@@ -41,10 +43,7 @@
       <div class="hero-copy">
         <h1 id="community-heading">画质折腾局</h1>
         <p class="hero-intro">用 GitHub 账号分享风格码，交流 OptiScaler 调校经验。</p>
-        <div class="hero-links">
-          <a id="compose-shortcut" class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
-          <a id="board-link" class="board-link" href="./issues.html?board=feedback">留言板</a>
-        </div>
+        <a id="compose-shortcut" class="button hero-action" href="#compose">写帖子<span aria-hidden="true">↓</span></a>
       </div>
       <div class="hero-art" aria-hidden="true">
         <span class="hero-orbit hero-orbit-outer"></span>

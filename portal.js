@@ -49,7 +49,7 @@
   function renderNav() {
     document.body.classList.toggle("compact", store.compact);
     header.innerHTML = view.header(route);
-    dock.innerHTML = route.valid ? view.dock(route) : "";
+    dock.innerHTML = view.dock(route);
   }
 
   function login() {
